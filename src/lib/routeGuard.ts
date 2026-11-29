@@ -9,7 +9,7 @@ export const AUTH_SESSION_STORAGE_KEY = 'esppg_auth_session';
 export const CURRENT_USER_STORAGE_KEY = 'esppg_current_user';
 export const ROLE_MODULE_ACCESS_STORAGE_KEY = 'esppg_role_module_access_v1';
 export const ROLE_MODULE_ACCESS_SCHEMA_STORAGE_KEY = 'esppg_role_module_access_schema_v1';
-export const ROLE_MODULE_ACCESS_SCHEMA_VERSION = 3;
+export const ROLE_MODULE_ACCESS_SCHEMA_VERSION = 4;
 
 export const LOGIN_PATH = '/login';
 export const FORBIDDEN_PATH = '/403';
@@ -149,6 +149,13 @@ export const ALL_MODULES_META: readonly ModuleMetaInfo[] = [
     description: '20 laporan resmi standar BGN, ekspor PDF, Excel & CSV.',
   },
   {
+    key: 'documentation',
+    label: 'Dokumentasi',
+    shortLabel: 'Dokumentasi',
+    category: 'Administrasi & Sistem',
+    description: 'Galeri foto terunggah dari Tugas Divisi & Quality Control (QC) terkategori dengan unduhan JPG.',
+  },
+  {
     key: 'direct_whatsapp',
     label: 'Pengaturan Direct WhatsApp',
     shortLabel: 'Direct WhatsApp',
@@ -198,6 +205,7 @@ export const MODULE_PATHS: Record<ModuleKey, string> = {
   volunteers: '/relawan',
   letters: '/persuratan',
   reports: '/laporan',
+  documentation: '/dokumentasi',
   direct_whatsapp: '/direct-whatsapp',
   settings: '/pengaturan',
 };
@@ -235,6 +243,8 @@ const PATH_TO_MODULE: Record<string, ModuleKey> = {
   '/letters': 'letters',
   '/laporan': 'reports',
   '/reports': 'reports',
+  '/dokumentasi': 'documentation',
+  '/documentation': 'documentation',
   '/direct-whatsapp': 'direct_whatsapp',
   '/whatsapp': 'direct_whatsapp',
   '/pengaturan': 'settings',
@@ -262,6 +272,7 @@ export const ROLE_ALLOWED_MODULES: Record<RoleType, readonly ModuleKey[]> = {
     'volunteers',
     'letters',
     'reports',
+    'documentation',
     'direct_whatsapp',
     'settings',
   ],
@@ -283,6 +294,7 @@ export const ROLE_ALLOWED_MODULES: Record<RoleType, readonly ModuleKey[]> = {
     'volunteers',
     'letters',
     'reports',
+    'documentation',
     'direct_whatsapp',
     'settings',
   ],
@@ -295,6 +307,7 @@ export const ROLE_ALLOWED_MODULES: Record<RoleType, readonly ModuleKey[]> = {
     'procurement',
     'production',
     'reports',
+    'documentation',
     'direct_whatsapp',
   ],
   'Pengawas Keuangan': [
@@ -306,6 +319,7 @@ export const ROLE_ALLOWED_MODULES: Record<RoleType, readonly ModuleKey[]> = {
     'petty_cash',
     'letters',
     'reports',
+    'documentation',
     'direct_whatsapp',
   ],
   'Asisten Lapangan': [
@@ -316,6 +330,7 @@ export const ROLE_ALLOWED_MODULES: Record<RoleType, readonly ModuleKey[]> = {
     'volunteers',
     'letters',
     'reports',
+    'documentation',
     'direct_whatsapp',
   ],
   'Admin Gudang': [
@@ -327,6 +342,7 @@ export const ROLE_ALLOWED_MODULES: Record<RoleType, readonly ModuleKey[]> = {
     'facility_inventory',
     'production',
     'reports',
+    'documentation',
     'direct_whatsapp',
   ],
   'Cheff': [
@@ -336,6 +352,7 @@ export const ROLE_ALLOWED_MODULES: Record<RoleType, readonly ModuleKey[]> = {
     'inventory',
     'production',
     'reports',
+    'documentation',
   ],
   'Relawan Div. Persiapan': [
     'dashboard',
@@ -344,6 +361,7 @@ export const ROLE_ALLOWED_MODULES: Record<RoleType, readonly ModuleKey[]> = {
     'production',
     'volunteers',
     'reports',
+    'documentation',
   ],
   'Relawan Div. Pengolahan': [
     'dashboard',
@@ -351,6 +369,7 @@ export const ROLE_ALLOWED_MODULES: Record<RoleType, readonly ModuleKey[]> = {
     'production',
     'volunteers',
     'reports',
+    'documentation',
   ],
   'Relawan Div. Pemorsian': [
     'dashboard',
@@ -359,6 +378,7 @@ export const ROLE_ALLOWED_MODULES: Record<RoleType, readonly ModuleKey[]> = {
     'production',
     'volunteers',
     'reports',
+    'documentation',
   ],
   'Relawan Div. Distribusi': [
     'dashboard',
@@ -367,6 +387,7 @@ export const ROLE_ALLOWED_MODULES: Record<RoleType, readonly ModuleKey[]> = {
     'volunteers',
     'letters',
     'reports',
+    'documentation',
   ],
   'Relawan Div. Cuci Ompreng': [
     'dashboard',
@@ -374,6 +395,7 @@ export const ROLE_ALLOWED_MODULES: Record<RoleType, readonly ModuleKey[]> = {
     'distribution',
     'volunteers',
     'reports',
+    'documentation',
   ],
   'Supplier / Mitra Pangan': [
     'supplier_portal',
@@ -403,6 +425,8 @@ export function sanitizeRoleModuleAccess(
   const shouldGrantV2FacilityModule =
     typeof schemaVersion !== 'number' || schemaVersion < 2;
   const shouldGrantV3DirectWhatsApp =
+    typeof schemaVersion !== 'number' || schemaVersion < 3;
+  const shouldGrantV4Documentation =
     typeof schemaVersion !== 'number' || schemaVersion < ROLE_MODULE_ACCESS_SCHEMA_VERSION;
 
   for (const role of ALL_ROLES_LIST) {
@@ -460,6 +484,19 @@ export function sanitizeRoleModuleAccess(
           cleaned.push('direct_whatsapp');
         }
         seen.add('direct_whatsapp');
+      }
+      if (
+        shouldGrantV4Documentation &&
+        ROLE_ALLOWED_MODULES[role].includes('documentation') &&
+        !seen.has('documentation')
+      ) {
+        const reportsIdx = cleaned.indexOf('reports');
+        if (reportsIdx >= 0) {
+          cleaned.splice(reportsIdx + 1, 0, 'documentation');
+        } else {
+          cleaned.push('documentation');
+        }
+        seen.add('documentation');
       }
       sanitized[role] = cleaned;
     } else {

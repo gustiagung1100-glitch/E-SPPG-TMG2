@@ -3,7 +3,6 @@ import { useApp } from '../../lib/store';
 import { DataTable, Column } from '../common/DataTable';
 import { Modal } from '../common/Modal';
 import { ConfirmDialog } from '../common/ConfirmDialog';
-import { PrintHeader } from '../common/PrintHeader';
 import { NumericInput } from '../common/NumericInput';
 import {
   exportTableToPDF,
@@ -634,13 +633,6 @@ export const FacilityInventoryModule: React.FC<FacilityInventoryModuleProps> = (
 
   return (
     <div className="space-y-6">
-      <div className="hidden print:block">
-        <PrintHeader
-          title="Laporan Inventaris Barang & Fasilitas SPPG"
-          subtitle="Pendataan Aset Operasional, Waktu Pengadaan, dan Kondisi Kelayakan"
-        />
-      </div>
-
       {/* Header Banner */}
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm p-5 sm:p-6 print:hidden">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">

@@ -171,6 +171,125 @@ table tr {
     box-shadow: none !important;
     margin: 0 auto !important;
   }
+
+  /* Scoped Data Table / Details Isolation: print ONLY Kop Surat + Title + Rincian/Tabel + Paraf */
+  body:has([data-print-active="true"]) #root *:not(:has([data-print-active="true"])):not([data-print-active="true"]):not([data-print-active="true"] *) {
+    display: none !important;
+  }
+
+  body:has([data-print-active="true"]) [data-print-active="true"] {
+    display: block !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    border: none !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    overflow: visible !important;
+  }
+
+  body:has([data-print-active="true"]) [data-print-active="true"] .overflow-x-auto,
+  body:has([data-print-active="true"]) [data-print-active="true"] .overflow-hidden,
+  body:has([data-print-active="true"]) [data-print-active="true"] .overflow-y-auto {
+    overflow: visible !important;
+    max-height: none !important;
+  }
+
+  body:has([data-print-active="true"]) [data-print-active="true"] .sticky {
+    position: static !important;
+    box-shadow: none !important;
+  }
+
+  body:has([data-print-active="true"]) [data-print-active="true"] table {
+    width: 100% !important;
+    border-collapse: collapse !important;
+  }
+
+  body:has([data-print-active="true"]) [data-print-active="true"] th,
+  body:has([data-print-active="true"]) [data-print-active="true"] td {
+    background-color: transparent !important;
+    color: #0f172a !important;
+    border-color: #cbd5e1 !important;
+  }
+
+  body:has([data-print-active="true"]) [data-print-active="true"] thead th {
+    background-color: #f1f5f9 !important;
+    color: #0f172a !important;
+    border-top: 1px solid #94a3b8 !important;
+    border-bottom: 1.5px solid #475569 !important;
+  }
+
+  body:has([data-print-active="true"]) [data-print-active="true"] tr {
+    break-inside: avoid;
+  }
+}
+
+/* Fallback PDF Capture Mode (mirrors @media print inside sandboxed iframes during toPng capture) */
+html[data-print-capturing="true"] [data-print-active="true"] .print\:block,
+html[data-print-capturing="true"] [data-print-modal="true"] .print\:block,
+html[data-print-capturing="true"] .bast-print-sheet .print\:block {
+  display: block !important;
+}
+
+html[data-print-capturing="true"] [data-print-active="true"] .print\:hidden,
+html[data-print-capturing="true"] [data-print-modal="true"] .print\:hidden,
+html[data-print-capturing="true"] .bast-print-sheet .print\:hidden,
+html[data-print-capturing="true"] [data-print-active="true"] button:not(.print-keep) {
+  display: none !important;
+}
+
+html[data-print-capturing="true"] [data-print-active="true"],
+html[data-print-capturing="true"] [data-print-active="true"] * {
+  color-scheme: light !important;
+}
+
+html[data-print-capturing="true"] [data-print-active="true"] {
+  background: #ffffff !important;
+  color: #0f172a !important;
+  border: none !important;
+  box-shadow: none !important;
+  overflow: visible !important;
+  padding: 8px !important;
+}
+
+html[data-print-capturing="true"] [data-print-active="true"] .overflow-x-auto,
+html[data-print-capturing="true"] [data-print-active="true"] .overflow-hidden,
+html[data-print-capturing="true"] [data-print-active="true"] .overflow-y-auto {
+  overflow: visible !important;
+  max-height: none !important;
+}
+
+html[data-print-capturing="true"] [data-print-active="true"] .sticky {
+  position: static !important;
+  box-shadow: none !important;
+}
+
+html[data-print-capturing="true"].dark [data-print-active="true"],
+html[data-print-capturing="true"].dark [data-print-active="true"] div,
+html[data-print-capturing="true"].dark [data-print-active="true"] table,
+html[data-print-capturing="true"].dark [data-print-active="true"] tr,
+html[data-print-capturing="true"].dark [data-print-active="true"] td {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+  border-color: #cbd5e1 !important;
+}
+
+html[data-print-capturing="true"].dark [data-print-active="true"] thead th {
+  background-color: #f1f5f9 !important;
+  color: #0f172a !important;
+  border-color: #94a3b8 !important;
+}
+
+html[data-print-capturing="true"].dark [data-print-active="true"] h1,
+html[data-print-capturing="true"].dark [data-print-active="true"] h2,
+html[data-print-capturing="true"].dark [data-print-active="true"] h3,
+html[data-print-capturing="true"].dark [data-print-active="true"] p,
+html[data-print-capturing="true"].dark [data-print-active="true"] span,
+html[data-print-capturing="true"].dark [data-print-active="true"] strong {
+  color: #0f172a !important;
 }
 
 /* =========================================================

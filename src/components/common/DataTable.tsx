@@ -1,6 +1,8 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import { Search, ChevronLeft, ChevronRight, ArrowUpDown, ArrowUp, ArrowDown, Download, Printer } from 'lucide-react';
 import { EmptyState } from './EmptyState';
+import { PrintHeader } from './PrintHeader';
+import { PrintSignatureFooter } from './PrintableSection';
 
 export interface Column<T> {
   key: string;
@@ -12,6 +14,7 @@ export interface Column<T> {
 }
 
 interface DataTableProps<T> {
+  id?: string;
   data: T[];
   columns: Column<T>[];
   keyExtractor: (item: T) => string;
@@ -26,11 +29,15 @@ interface DataTableProps<T> {
   filters?: React.ReactNode;
   title?: string;
   subtitle?: string;
+  printTitle?: string;
+  printDocNumber?: string;
+  disablePrintTemplate?: boolean;
   isLoading?: boolean;
   stickyFirstColumn?: boolean;
 }
 
 export function DataTable<T extends Record<string, any>>({
+  id,
   data,
   columns,
   keyExtractor,
@@ -45,9 +52,13 @@ export function DataTable<T extends Record<string, any>>({
   filters,
   title,
   subtitle,
+  printTitle,
+  printDocNumber,
+  disablePrintTemplate = false,
   isLoading = false,
   stickyFirstColumn = false,
 }: DataTableProps<T>) {
+  const tableRootRef = useRef<HTMLDivElement>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(defaultItemsPerPage);
@@ -116,9 +127,27 @@ export function DataTable<T extends Record<string, any>>({
   };
 
   return (
-    <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-sm overflow-hidden print:overflow-visible print:shadow-none print:border-slate-300 transition-all duration-200">
+    <div
+      id={id}
+      ref={tableRootRef}
+      className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-sm overflow-hidden print:overflow-visible print:shadow-none print:border-none transition-all duration-200"
+    >
+      {!disablePrintTemplate && (
+        <div className="hidden print:block px-2 pt-2">
+          <PrintHeader
+            title={printTitle || title || 'Daftar Data SPPG'}
+            subtitle={subtitle}
+            docNumber={printDocNumber}
+          />
+        </div>
+      )}
+
       {/* Top Card Title & Single-Row Inline Search + Export Toolbar */}
-      <div className="p-5 sm:px-6 border-b border-slate-200/80 dark:border-slate-800 print:p-2 print:border-slate-300 space-y-4">
+      <div
+        className={`p-5 sm:px-6 border-b border-slate-200/80 dark:border-slate-800 space-y-4 ${
+          disablePrintTemplate ? 'print:p-2 print:border-slate-300' : 'print:hidden'
+        }`}
+      >
         {(title || subtitle) && (
           <div>
             {title && (
@@ -196,7 +225,17 @@ export function DataTable<T extends Record<string, any>>({
             {onPrint && (
               <button
                 type="button"
-                onClick={onPrint}
+                onClick={() => {
+                  if (!disablePrintTemplate && typeof document !== 'undefined') {
+                    document.querySelectorAll('[data-print-active="true"]').forEach(el => {
+                      el.removeAttribute('data-print-active');
+                    });
+                    if (tableRootRef.current) {
+                      tableRootRef.current.setAttribute('data-print-active', 'true');
+                    }
+                  }
+                  onPrint();
+                }}
                 className="inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3.5 py-2 text-xs font-semibold text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 dark:border-slate-700 rounded-lg transition-all duration-200 whitespace-nowrap shrink-0 cursor-pointer"
                 title="Cetak dokumen"
               >
@@ -229,6 +268,11 @@ export function DataTable<T extends Record<string, any>>({
                 #
               </th>
               {columns.map((col, colIdx) => {
+                const isActionCol =
+                  !disablePrintTemplate &&
+                  (col.key === 'actions' ||
+                    col.key === 'action' ||
+                    col.header.trim().toLowerCase() === 'aksi');
                 const alignClass =
                   col.align === 'center'
                     ? 'text-center'
@@ -248,7 +292,7 @@ export function DataTable<T extends Record<string, any>>({
                       col.sortable !== false
                         ? 'cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-700/70 select-none transition-colors'
                         : ''
-                    } ${col.className || ''}`}
+                    } ${isActionCol ? 'print:hidden' : ''} ${col.className || ''}`}
                   >
                     <div className={`inline-flex items-center gap-1.5 ${col.align === 'right' ? 'justify-end' : col.align === 'center' ? 'justify-center' : ''}`}>
                       <span>{col.header}</span>
@@ -324,6 +368,11 @@ export function DataTable<T extends Record<string, any>>({
                       {rowNumber}
                     </td>
                     {columns.map((col, colIdx) => {
+                      const isActionCol =
+                        !disablePrintTemplate &&
+                        (col.key === 'actions' ||
+                          col.key === 'action' ||
+                          col.header.trim().toLowerCase() === 'aksi');
                       const alignClass =
                         col.align === 'center'
                           ? 'text-center'
@@ -338,7 +387,9 @@ export function DataTable<T extends Record<string, any>>({
                       return (
                         <td
                           key={col.key}
-                          className={`py-4 px-4 align-middle ${alignClass} ${stickyBodyClass} ${col.className || ''}`}
+                          className={`py-4 px-4 align-middle ${alignClass} ${stickyBodyClass} ${
+                            isActionCol ? 'print:hidden' : ''
+                          } ${col.className || ''}`}
                         >
                           {col.render ? col.render(row) : (row[col.key] ?? '-')}
                         </td>
@@ -351,6 +402,12 @@ export function DataTable<T extends Record<string, any>>({
           </tbody>
         </table>
       </div>
+
+      {!disablePrintTemplate && (
+        <div className="hidden print:block px-2 pb-2">
+          <PrintSignatureFooter />
+        </div>
+      )}
 
       {/* Pagination Footer */}
       <div className="px-5 py-4 border-t border-slate-200/80 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-600 dark:text-slate-400 print:hidden">

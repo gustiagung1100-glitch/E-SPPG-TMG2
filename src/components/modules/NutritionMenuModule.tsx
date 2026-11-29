@@ -4,7 +4,7 @@ import { processMultipleImageUploads } from '../common/FacilityTempUploadSection
 import { DataTable, Column } from '../common/DataTable';
 import { Modal } from '../common/Modal';
 import { ConfirmDialog } from '../common/ConfirmDialog';
-import { PrintHeader } from '../common/PrintHeader';
+import { PrintableSection, PrintSignatureFooter } from '../common/PrintableSection';
 import { NumericInput } from '../common/NumericInput';
 import { toNonNegativeNumber } from '../../lib/numberUtils';
 import {
@@ -2394,6 +2394,34 @@ export const NutritionMenuModule: React.FC = () => {
     });
   }, [filteredRecapMenus, totalBeneficiaries]);
 
+  const handlePrintActivePlogSection = () => {
+    const menuLabel = currentMenu
+      ? `${currentMenu.menuCode} (${currentMenu.stapleFood} + ${currentMenu.animalProtein})`
+      : 'Menu Aktif';
+
+    const titleByTab: Record<typeof activeTab, string> = {
+      menu_bahan: `Rincian Bahan Resep Menu ${menuLabel}`,
+      gramasi_item: `Standar Gramasi Item Menu ${menuLabel}`,
+      kandungan_gizi: `Analisis Kandungan Gizi (TKPI & AKG) — ${menuLabel}`,
+      food_cost: `Rincian Food Cost Bahan Menu ${menuLabel}`,
+      jobdesk_divisi: `Lembar SOP & Jobdesk Divisi Dapur — ${menuLabel}`,
+      daftar_rekap:
+        recapViewMode === 'weekly'
+          ? 'Rekapitulasi Mingguan Daftar Menu PLOG'
+          : recapViewMode === 'monthly'
+          ? 'Rekapitulasi Bulanan Daftar Menu PLOG'
+          : 'Daftar Lengkap Menu Terencana PLOG',
+    };
+
+    const resolvedTitle = titleByTab[activeTab] || `Laporan Tugas PLOG — ${menuLabel}`;
+    triggerPrint({
+      targetSelector: '#print-plog-active-section',
+      title: resolvedTitle,
+      fileName: `Cetak_PLOG_${activeTab}`,
+      orientation: 'landscape',
+    });
+  };
+
   return (
     <div className="space-y-5">
       {/* Integrated Header & 2-Row Glassmorphism Navigation Container */}
@@ -2716,7 +2744,7 @@ export const NutritionMenuModule: React.FC = () => {
           </button>
           <button
             type="button"
-            onClick={triggerPrint}
+            onClick={handlePrintActivePlogSection}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white/10 hover:bg-white/20 text-white rounded-lg text-xs font-bold transition-all duration-200 cursor-pointer"
           >
             <Printer className="w-3.5 h-3.5" />
@@ -2823,7 +2851,13 @@ export const NutritionMenuModule: React.FC = () => {
           </div>
 
           {/* Table of Ingredients - Format Rincian Resep Sesuai Standar Spreadsheet dengan Sticky BAHAN MAKANAN */}
-          <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-700 overflow-hidden shadow-sm">
+          <PrintableSection
+            id="print-plog-active-section"
+            title={`Rincian Bahan Resep Menu ${currentMenu?.menuCode || ''} (${currentMenu?.stapleFood || ''} + ${currentMenu?.animalProtein || ''})`}
+            subtitle={`Tanggal Menu: ${formatIndonesianDate(currentMenu?.date || '2026-11-08')} • Porsi Kecil: ${formatNumber(quotaSmall)} Porsi • Porsi Besar: ${formatNumber(quotaLarge)} Porsi`}
+            docNumber={`PLOG-RESEP/${currentMenu?.menuCode || 'MBG'}`}
+          >
+            <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-700 overflow-hidden shadow-sm">
             <div className="lg:hidden px-4 py-1.5 bg-slate-50 dark:bg-slate-800/70 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between text-[11px] text-slate-600 dark:text-slate-300 print:hidden">
               <span>Kolom BAHAN MAKANAN dikunci di kiri — geser ke samping untuk detail Porsi Kecil &amp; Besar</span>
               <span className="font-bold text-[#1E3A8A] dark:text-sky-400">↔ Scroll</span>
@@ -3266,6 +3300,7 @@ export const NutritionMenuModule: React.FC = () => {
               </table>
             </div>
           </div>
+          </PrintableSection>
 
           {/* Daftar Menu Makanan Terjadwal */}
           <DataTable
@@ -3526,7 +3561,13 @@ export const NutritionMenuModule: React.FC = () => {
             </div>
 
             {/* Table of Gramasi Item Menu */}
-            <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 overflow-hidden shadow-sm animate-fadeIn">
+            <PrintableSection
+              id="print-plog-active-section"
+              title={`Standar Gramasi Item Menu ${currentMenu?.menuCode || ''} (${currentMenu?.stapleFood || ''} + ${currentMenu?.animalProtein || ''})`}
+              subtitle={`Perbandingan Gramasi Porsi Kecil (PAUD/TK/SD 1-3) vs Porsi Besar (SD 4-6/SMP/SMA) • Tanggal: ${formatIndonesianDate(currentMenu?.date || '2026-11-08')}`}
+              docNumber={`PLOG-GRAMASI/${currentMenu?.menuCode || 'MBG'}`}
+            >
+              <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 overflow-hidden shadow-sm animate-fadeIn">
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs border-collapse">
                   <thead>
@@ -3683,6 +3724,7 @@ export const NutritionMenuModule: React.FC = () => {
                 </table>
               </div>
             </div>
+            </PrintableSection>
           </div>
         );
       })()}
@@ -4104,7 +4146,11 @@ export const NutritionMenuModule: React.FC = () => {
             </div>
 
             {nutritionTableView === 'bgn' ? (
-              <div className="p-3 sm:p-4 overflow-x-auto bg-white">
+              <div
+                id="print-plog-active-section"
+                data-printable-section="true"
+                className="p-3 sm:p-4 overflow-x-auto bg-white"
+              >
                 <NutritionReportSheet
                   data={activeMenuNutritionSheetData}
                   showLetterhead={true}
@@ -4119,9 +4165,18 @@ export const NutritionMenuModule: React.FC = () => {
                   onAddIngredientRow={handleOpenAddNutritionRowModal}
                   onDeleteIngredientRow={handleDeleteNutritionRow}
                 />
+                <div className="hidden print:block print-paraf-wrapper">
+                  <PrintSignatureFooter />
+                </div>
               </div>
             ) : (
-              <div className="overflow-x-auto">
+              <PrintableSection
+                id="print-plog-active-section"
+                title={`Analisis Kandungan Gizi Menu ${currentMenu?.menuCode || ''} (Referensi TKPI)`}
+                subtitle={`Menu: ${currentMenu?.stapleFood || ''} + ${currentMenu?.animalProtein || ''} • Tanggal: ${formatIndonesianDate(currentMenu?.date || '2026-11-08')}`}
+                docNumber={`PLOG-GIZI/${currentMenu?.menuCode || 'MBG'}`}
+              >
+                <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead>
                     <tr className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold border-b border-slate-200 dark:border-slate-700">
@@ -4309,6 +4364,7 @@ export const NutritionMenuModule: React.FC = () => {
                   ))}
                 </datalist>
               </div>
+              </PrintableSection>
             )}
           </div>
         </div>
@@ -4469,7 +4525,13 @@ export const NutritionMenuModule: React.FC = () => {
           </div>
 
           {/* Table: Food Cost Bahan = Jumlah bahan x Harga satuan */}
-          <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-xs">
+          <PrintableSection
+            id="print-plog-active-section"
+            title={`Rincian Food Cost Bahan Menu ${currentMenu?.menuCode || ''} (${formatNumber(totalBeneficiaries)} Porsi)`}
+            subtitle={`Pembanding Pagu: Porsi Besar ${formatRupiah(largeBudgetCap)} & Porsi Kecil ${formatRupiah(smallBudgetCap)} • Tanggal: ${formatIndonesianDate(currentMenu?.date || '2026-11-08')}`}
+            docNumber={`PLOG-COST/${currentMenu?.menuCode || 'MBG'}`}
+          >
+            <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-xs">
             <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
                 <h4 className="text-sm font-bold text-slate-900 dark:text-white">
@@ -4563,6 +4625,7 @@ export const NutritionMenuModule: React.FC = () => {
               </table>
             </div>
           </div>
+          </PrintableSection>
         </div>
       )}
 
@@ -4583,7 +4646,8 @@ export const NutritionMenuModule: React.FC = () => {
             </div>
 
             <button
-              onClick={triggerPrint}
+              type="button"
+              onClick={handlePrintActivePlogSection}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-lg text-xs font-bold transition-all duration-200 active:scale-[0.98] cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5" />
@@ -4592,7 +4656,13 @@ export const NutritionMenuModule: React.FC = () => {
           </div>
 
           {/* Grid of Division Jobdesks with Multi-Photo Upload & SOP Edit */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch">
+          <PrintableSection
+            id="print-plog-active-section"
+            title={`Lembar SOP & Jobdesk Divisi Dapur MBG (${currentMenu?.menuCode || ''})`}
+            subtitle={`Instruksi Kerja Harian ${formatIndonesianDate(currentMenu?.date || '2026-11-08')} • Menu: ${currentMenu?.stapleFood || ''} + ${currentMenu?.animalProtein || ''}`}
+            docNumber={`PLOG-SOP/${currentMenu?.menuCode || 'MBG'}`}
+          >
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch">
             {currentMenuJobdesks.map(job => {
               const photos = getJobdeskPhotos(job);
               const coverPhoto = photos[0] || '';
@@ -4824,7 +4894,7 @@ export const NutritionMenuModule: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => openJobdeskEditModal(job)}
-                          className="text-[10px] font-bold text-blue-800 dark:text-sky-400 hover:underline"
+                          className="print:hidden text-[10px] font-bold text-blue-800 dark:text-sky-400 hover:underline"
                         >
                           Edit SOP & Foto
                         </button>
@@ -4837,7 +4907,8 @@ export const NutritionMenuModule: React.FC = () => {
                 </div>
               );
             })}
-          </div>
+            </div>
+          </PrintableSection>
         </div>
       )}
 
@@ -5020,7 +5091,13 @@ export const NutritionMenuModule: React.FC = () => {
 
           {/* VIEW 1: REKAPITULASI MINGGUAN */}
           {recapViewMode === 'weekly' && (
-            <div className="space-y-4">
+            <PrintableSection
+              id="print-plog-active-section"
+              title="Rekapitulasi Mingguan Daftar Menu PLOG"
+              subtitle={`Filter Bulan: ${recapMonthFilter === 'ALL' ? 'Semua Bulan' : formatMonthLabel(recapMonthFilter)} • Filter Minggu: ${recapWeekFilter === 'ALL' ? 'Semua Minggu' : `Minggu ke-${recapWeekFilter}`}`}
+              docNumber="PLOG-REKAP/MINGGUAN"
+            >
+              <div className="space-y-4">
               {weeklyRecapGroups.length === 0 ? (
                 <div className="bg-white dark:bg-slate-900 p-10 rounded-xl border border-slate-200/80 dark:border-slate-800 text-center text-xs text-slate-600 dark:text-slate-400">
                   Belum ada data menu sesuai filter bulan/minggu yang dipilih.
@@ -5063,7 +5140,7 @@ export const NutritionMenuModule: React.FC = () => {
                             <th className="py-2.5 px-4 text-center">Kalori (K/B)</th>
                             <th className="py-2.5 px-4 text-right">Est. Cost/Porsi</th>
                             <th className="py-2.5 px-4 text-center">Status</th>
-                            <th className="py-2.5 px-4 text-center">Aksi</th>
+                            <th className="py-2.5 px-4 text-center print:hidden">Aksi</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -5104,7 +5181,7 @@ export const NutritionMenuModule: React.FC = () => {
                                   {menu.status}
                                 </span>
                               </td>
-                              <td className="py-3 px-4">
+                              <td className="py-3 px-4 print:hidden">
                                 <div className="flex items-center justify-center gap-1.5">
                                   <button
                                     type="button"
@@ -5153,12 +5230,19 @@ export const NutritionMenuModule: React.FC = () => {
                   </div>
                 ))
               )}
-            </div>
+              </div>
+            </PrintableSection>
           )}
 
           {/* VIEW 2: REKAPITULASI BULANAN */}
           {recapViewMode === 'monthly' && (
-            <div className="space-y-4">
+            <PrintableSection
+              id="print-plog-active-section"
+              title="Rekapitulasi Bulanan Daftar Menu PLOG"
+              subtitle={`Filter Bulan: ${recapMonthFilter === 'ALL' ? 'Semua Bulan' : formatMonthLabel(recapMonthFilter)} • Status: ${recapStatusFilter === 'ALL' ? 'Semua Status' : recapStatusFilter}`}
+              docNumber="PLOG-REKAP/BULANAN"
+            >
+              <div className="space-y-4">
               {monthlyRecapGroups.length === 0 ? (
                 <div className="bg-white dark:bg-slate-900 p-10 rounded-xl border border-slate-200/80 dark:border-slate-800 text-center text-xs text-slate-600 dark:text-slate-400">
                   Belum ada data rekap bulanan yang sesuai dengan filter.
@@ -5247,7 +5331,7 @@ export const NutritionMenuModule: React.FC = () => {
                             <button
                               type="button"
                               onClick={() => handleOpenEditMenu(menu)}
-                              className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-amber-50 hover:bg-amber-100 text-[#D97706] border border-amber-200 text-[11px] font-bold cursor-pointer"
+                              className="print:hidden inline-flex items-center gap-1 px-2 py-1 rounded-md bg-amber-50 hover:bg-amber-100 text-[#D97706] border border-amber-200 text-[11px] font-bold cursor-pointer"
                             >
                               <Edit className="w-3 h-3" />
                               <span>Edit</span>
@@ -5255,7 +5339,7 @@ export const NutritionMenuModule: React.FC = () => {
                             <button
                               type="button"
                               onClick={() => setDeleteMenuTarget(menu)}
-                              className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-rose-50 hover:bg-rose-100 text-[#E11D48] border border-rose-200 text-[11px] font-bold cursor-pointer"
+                              className="print:hidden inline-flex items-center gap-1 px-2 py-1 rounded-md bg-rose-50 hover:bg-rose-100 text-[#E11D48] border border-rose-200 text-[11px] font-bold cursor-pointer"
                             >
                               <Trash2 className="w-3 h-3" />
                               <span>Hapus</span>
@@ -5267,12 +5351,14 @@ export const NutritionMenuModule: React.FC = () => {
                   </div>
                 ))
               )}
-            </div>
+              </div>
+            </PrintableSection>
           )}
 
           {/* VIEW 3: DAFTAR HARIAN LENGKAP (DATATABLE WITH EDIT & HAPUS) */}
           {recapViewMode === 'daily' && (
             <DataTable
+              id="print-plog-active-section"
               title="Daftar Lengkap Menu Terencana PLOG"
               subtitle="Seluruh menu yang diinput PLOG lengkap dengan aksi Edit, Hapus, Setujui, dan Atur Formula Bahan"
               data={filteredRecapMenus}

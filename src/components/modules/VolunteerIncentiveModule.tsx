@@ -3,6 +3,7 @@ import { useApp } from '../../lib/store';
 import { EmptyState } from '../common/EmptyState';
 import { Modal } from '../common/Modal';
 import { NumericInput } from '../common/NumericInput';
+import { PrintableSection } from '../common/PrintableSection';
 import {
   exportTableToPDF,
   exportToExcel,
@@ -696,7 +697,20 @@ export const VolunteerIncentiveModule: React.FC = () => {
               PDF
             </button>
             <button
-              onClick={() => triggerPrint()}
+              onClick={() =>
+                triggerPrint({
+                  targetSelector: '#print-volunteer-incentive-table',
+                  title:
+                    viewMode === 'daily'
+                      ? 'Daftar Absensi & Pencairan Insentif Relawan Harian'
+                      : 'Rekap Akumulasi Insentif Relawan per Personel',
+                  fileName:
+                    viewMode === 'daily'
+                      ? 'Cetak_Insentif_Relawan_Harian'
+                      : 'Cetak_Rekap_Insentif_Relawan',
+                  orientation: 'landscape',
+                })
+              }
               className="px-3 py-2 rounded-lg text-xs font-semibold bg-[#1E3A8A] hover:bg-blue-900 text-white flex items-center gap-1.5 transition-all duration-200 ease-in-out"
             >
               <Printer className="w-4 h-4" />
@@ -856,8 +870,13 @@ export const VolunteerIncentiveModule: React.FC = () => {
 
       {/* Data Table */}
       {viewMode === 'daily' ? (
-        <div key="daily" className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 overflow-hidden shadow-sm animate-fadeIn">
-          <div className="overflow-x-auto">
+        <PrintableSection
+          id="print-volunteer-incentive-table"
+          title="Daftar Absensi & Pencairan Insentif Relawan Harian"
+          subtitle={`Tanggal: ${selectedDate === 'ALL' ? 'Semua Tanggal' : formatIndonesianDate(selectedDate)} • Divisi: ${selectedDivision === 'ALL' ? 'Semua Divisi' : `Div. ${selectedDivision}`}`}
+        >
+          <div key="daily" className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 overflow-hidden shadow-sm animate-fadeIn">
+            <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-700 text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
@@ -1001,11 +1020,17 @@ export const VolunteerIncentiveModule: React.FC = () => {
                 )}
               </tbody>
             </table>
+            </div>
           </div>
-        </div>
+        </PrintableSection>
       ) : (
-        <div key="summary" className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 overflow-hidden shadow-sm animate-fadeIn">
-          <div className="overflow-x-auto">
+        <PrintableSection
+          id="print-volunteer-incentive-table"
+          title="Rekap Akumulasi Insentif Relawan per Personel"
+          subtitle={`Tanggal: ${selectedDate === 'ALL' ? 'Semua Tanggal' : formatIndonesianDate(selectedDate)} • Divisi: ${selectedDivision === 'ALL' ? 'Semua Divisi' : `Div. ${selectedDivision}`}`}
+        >
+          <div key="summary" className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 overflow-hidden shadow-sm animate-fadeIn">
+            <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-700 text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
@@ -1044,8 +1069,9 @@ export const VolunteerIncentiveModule: React.FC = () => {
                 ))}
               </tbody>
             </table>
+            </div>
           </div>
-        </div>
+        </PrintableSection>
       )}
 
       {/* Modal Tarif per Divisi & Berdasarkan Jabatan */}

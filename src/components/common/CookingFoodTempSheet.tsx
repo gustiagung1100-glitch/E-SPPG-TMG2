@@ -2,7 +2,12 @@ import React from 'react';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { BGNLogo } from './OfficialLogos';
-import { parseLocalDate } from '../../lib/exportUtils';
+import { OfficialSignatureGrid } from './OfficialSignatureGrid';
+import {
+  drawPdfSignaturesSection,
+  parseLocalDate,
+  ReportSignatureEntry,
+} from '../../lib/exportUtils';
 import {
   CookingInspectionRecord,
   CookedFoodItem,
@@ -478,12 +483,18 @@ interface CookingFoodTempSheetProps {
   data: CookingFoodTempData;
   onPreviewPhoto?: (info: { label: string; url: string; caption?: string }) => void;
   className?: string;
+  signatures?: ReportSignatureEntry[];
+  defaultCity?: string;
+  fallbackSppgId?: string;
 }
 
 export const CookingFoodTempSheet: React.FC<CookingFoodTempSheetProps> = ({
   data,
   onPreviewPhoto,
   className = '',
+  signatures,
+  defaultCity,
+  fallbackSppgId,
 }) => {
   const renderPhotoCell = (
     group: CookingFoodDateGroup,
@@ -698,6 +709,15 @@ export const CookingFoodTempSheet: React.FC<CookingFoodTempSheetProps> = ({
           </tbody>
         </table>
       </div>
+
+      {signatures && signatures.length > 0 && (
+        <OfficialSignatureGrid
+          signatures={signatures}
+          defaultLocationDate={defaultCity}
+          fallbackSppgId={fallbackSppgId}
+          variant="formal"
+        />
+      )}
     </div>
   );
 };
@@ -771,16 +791,26 @@ async function loadLogoPngDataUrl(url: string): Promise<string | null> {
   });
 }
 
-export async function exportCookingFoodTempPDF(data: CookingFoodTempData) {
+export async function exportCookingFoodTempPDF(
+  data: CookingFoodTempData,
+  options?: {
+    orientation?: 'portrait' | 'landscape';
+    signatures?: ReportSignatureEntry[];
+    sppgId?: string;
+    defaultCity?: string;
+  }
+) {
+  const orientation = options?.orientation || 'landscape';
   const doc = new jsPDF({
-    orientation: 'landscape',
+    orientation,
     unit: 'mm',
     format: 'a4',
   });
 
+  const pageWidth = doc.internal.pageSize.getWidth();
   const left = 10;
-  const right = 287;
-  const centerX = 148.5;
+  const right = pageWidth - 10;
+  const centerX = pageWidth / 2;
 
   const logoPromise = loadLogoPngDataUrl(
     '/assets/aistudio/Badan_Gizi_Nasional__BGN__Logo_-_Colored_-_zonalogo.com_5e10d066.png'
@@ -837,7 +867,9 @@ export async function exportCookingFoodTempPDF(data: CookingFoodTempData) {
   doc.text(`Periode : ${data.periodeLabel}`, left, 38.5);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7.2);
-  doc.text(data.legendText, left, 42.5);
+  const legendLines = doc.splitTextToSize(data.legendText, right - left);
+  doc.text(legendLines, left, 42.5);
+  const tableStartY = 42.5 + legendLines.length * 3.3 + 1;
 
   // Build rows with merged Tanggal cell (rowSpan: 5) and map embedded photos for cols 10, 11, 12
   const cellPhotoUrlMap = new Map<string, string>();
@@ -881,8 +913,12 @@ export async function exportCookingFoodTempPDF(data: CookingFoodTempData) {
     });
   });
 
+  const scale = (pageWidth - left * 2) / 276;
+  const cw = (val: number) => Number((val * scale).toFixed(2));
+  const isPortrait = orientation === 'portrait';
+
   autoTable(doc, {
-    startY: 44.5,
+    startY: tableStartY,
     margin: { left, right: 10 },
     theme: 'grid',
     head: [
@@ -909,44 +945,44 @@ export async function exportCookingFoodTempPDF(data: CookingFoodTempData) {
     body,
     styles: {
       font: 'helvetica',
-      fontSize: 7.2,
+      fontSize: isPortrait ? 5.6 : 7.2,
       textColor: [0, 0, 0],
       lineColor: [0, 0, 0],
       lineWidth: 0.2,
-      cellPadding: 1.1,
+      cellPadding: isPortrait ? 0.7 : 1.1,
       valign: 'middle',
       halign: 'center',
-      minCellHeight: 16,
+      minCellHeight: isPortrait ? 13 : 16,
     },
     headStyles: {
       fillColor: [226, 232, 240],
       textColor: [0, 0, 0],
       fontStyle: 'bold',
-      fontSize: 7,
+      fontSize: isPortrait ? 5.4 : 7,
       minCellHeight: 5.5,
     },
     columnStyles: {
-      0: { cellWidth: 22 },
-      1: { cellWidth: 20, halign: 'left' },
-      2: { cellWidth: 37, halign: 'left' },
-      3: { cellWidth: 27, halign: 'left' },
-      4: { cellWidth: 16 },
-      5: { cellWidth: 11 },
-      6: { cellWidth: 11 },
-      7: { cellWidth: 11 },
-      8: { cellWidth: 20 },
-      9: { cellWidth: 26, halign: 'left' },
-      10: { cellWidth: 25 },
-      11: { cellWidth: 25 },
-      12: { cellWidth: 25 },
+      0: { cellWidth: cw(22) },
+      1: { cellWidth: cw(20), halign: 'left' },
+      2: { cellWidth: cw(37), halign: 'left' },
+      3: { cellWidth: cw(27), halign: 'left' },
+      4: { cellWidth: cw(16) },
+      5: { cellWidth: cw(11) },
+      6: { cellWidth: cw(11) },
+      7: { cellWidth: cw(11) },
+      8: { cellWidth: cw(20) },
+      9: { cellWidth: cw(26), halign: 'left' },
+      10: { cellWidth: cw(25) },
+      11: { cellWidth: cw(25) },
+      12: { cellWidth: cw(25) },
     },
     didDrawCell: cellData => {
       if (cellData.section === 'body' && cellData.column.index >= 10) {
         const photoUrl = cellPhotoUrlMap.get(`${cellData.row.index}:${cellData.column.index}`);
         if (photoUrl) {
-          const pad = 1;
-          const imgW = Math.min(21, cellData.cell.width - pad * 2);
-          const imgH = Math.min(14, cellData.cell.height - pad * 2);
+          const pad = 0.8;
+          const imgW = Math.min(isPortrait ? 14 : 21, cellData.cell.width - pad * 2);
+          const imgH = Math.min(isPortrait ? 11 : 14, cellData.cell.height - pad * 2);
           const drawX = cellData.cell.x + (cellData.cell.width - imgW) / 2;
           const drawY = cellData.cell.y + (cellData.cell.height - imgH) / 2;
           try {
@@ -958,6 +994,17 @@ export async function exportCookingFoodTempPDF(data: CookingFoodTempData) {
       }
     },
   });
+
+  if (options?.signatures && options.signatures.length > 0) {
+    const finalY = ((doc as any).lastAutoTable?.finalY || 120) + 6;
+    drawPdfSignaturesSection(doc, options.signatures, {
+      startY: finalY,
+      leftMargin: left,
+      rightMargin: 10,
+      sppgId: options.sppgId,
+      defaultCity: options.defaultCity,
+    });
+  }
 
   doc.save('Pemantauan_Suhu_Makanan_Pengolahan_CCP_SPPG_TMG2.pdf');
 }

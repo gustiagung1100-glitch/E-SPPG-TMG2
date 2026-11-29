@@ -40,7 +40,8 @@ export type ModuleKey =
   | 'supplier_portal'
   | 'menu_flyer'
   | 'facility_inventory'
-  | 'direct_whatsapp';
+  | 'direct_whatsapp'
+  | 'documentation';
 
 export type FlyerTemplateId = 'modern_bgn' | 'nutri_infographic' | 'nusantara_warm' | 'school_friendly';
 export type FlyerSizeId = 'a4' | 'social_square' | 'social_story';

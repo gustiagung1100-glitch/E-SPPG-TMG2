@@ -2,9 +2,14 @@ import React from 'react';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { BGNLogo } from './OfficialLogos';
+import { OfficialSignatureGrid } from './OfficialSignatureGrid';
 import { isMatchingMaterialName } from '../../lib/store';
 import { resolveRecipeIngredientFormula } from '../../lib/supplyChainSync';
-import { parseLocalDate } from '../../lib/exportUtils';
+import {
+  drawPdfSignaturesSection,
+  parseLocalDate,
+  ReportSignatureEntry,
+} from '../../lib/exportUtils';
 import {
   MenuItem,
   RecipeIngredient,
@@ -455,12 +460,18 @@ interface FoodCostReportSheetProps {
   data: FoodCostReportData;
   onPreviewPhoto?: (info: { label: string; url: string; caption?: string }) => void;
   className?: string;
+  signatures?: ReportSignatureEntry[];
+  defaultCity?: string;
+  fallbackSppgId?: string;
 }
 
 export const FoodCostReportSheet: React.FC<FoodCostReportSheetProps> = ({
   data,
   onPreviewPhoto,
   className = '',
+  signatures,
+  defaultCity,
+  fallbackSppgId,
 }) => {
   return (
     <div
@@ -781,6 +792,15 @@ export const FoodCostReportSheet: React.FC<FoodCostReportSheetProps> = ({
           </tbody>
         </table>
       </div>
+
+      {signatures && signatures.length > 0 && (
+        <OfficialSignatureGrid
+          signatures={signatures}
+          defaultLocationDate={defaultCity}
+          fallbackSppgId={fallbackSppgId}
+          variant="formal"
+        />
+      )}
     </div>
   );
 };
@@ -855,16 +875,26 @@ async function loadLogoPngDataUrl(url: string): Promise<string | null> {
   });
 }
 
-export async function exportFoodCostReportPDF(data: FoodCostReportData) {
+export async function exportFoodCostReportPDF(
+  data: FoodCostReportData,
+  options?: {
+    orientation?: 'portrait' | 'landscape';
+    signatures?: ReportSignatureEntry[];
+    sppgId?: string;
+    defaultCity?: string;
+  }
+) {
+  const orientation = options?.orientation || 'landscape';
   const doc = new jsPDF({
-    orientation: 'landscape',
+    orientation,
     unit: 'mm',
     format: 'a4',
   });
 
+  const pageWidth = doc.internal.pageSize.getWidth();
   const left = 10;
-  const right = 287;
-  const centerX = 148.5;
+  const right = pageWidth - 10;
+  const centerX = pageWidth / 2;
 
   const logoPromise = loadLogoPngDataUrl(
     '/assets/aistudio/Badan_Gizi_Nasional__BGN__Logo_-_Colored_-_zonalogo.com_5e10d066.png'
@@ -1073,6 +1103,10 @@ export async function exportFoodCostReportPDF(data: FoodCostReportData) {
     ]);
   });
 
+  const scale = (pageWidth - left * 2) / 277;
+  const cw = (val: number) => Number((val * scale).toFixed(2));
+  const isPortrait = orientation === 'portrait';
+
   autoTable(doc, {
     startY: 37,
     margin: { left, right: 10 },
@@ -1095,45 +1129,45 @@ export async function exportFoodCostReportPDF(data: FoodCostReportData) {
     body,
     styles: {
       font: 'helvetica',
-      fontSize: 7.2,
+      fontSize: isPortrait ? 5.8 : 7.2,
       textColor: [0, 0, 0],
       lineColor: [0, 0, 0],
       lineWidth: 0.2,
-      cellPadding: 1.1,
+      cellPadding: isPortrait ? 0.8 : 1.1,
       valign: 'middle',
     },
     headStyles: {
       fillColor: [224, 168, 27],
       textColor: [0, 0, 0],
       fontStyle: 'bold',
-      fontSize: 7,
+      fontSize: isPortrait ? 5.6 : 7,
       halign: 'center',
       valign: 'middle',
     },
     columnStyles: {
-      0: { cellWidth: 9 },
-      1: { cellWidth: 20 },
-      2: { cellWidth: 34 },
-      3: { cellWidth: 48 },
-      4: { cellWidth: 18 },
-      5: { cellWidth: 14 },
-      6: { cellWidth: 25 },
-      7: { cellWidth: 25 },
-      8: { cellWidth: 24 },
-      9: { cellWidth: 24 },
-      10: { cellWidth: 36 },
+      0: { cellWidth: cw(9) },
+      1: { cellWidth: cw(20) },
+      2: { cellWidth: cw(34) },
+      3: { cellWidth: cw(48) },
+      4: { cellWidth: cw(18) },
+      5: { cellWidth: cw(14) },
+      6: { cellWidth: cw(25) },
+      7: { cellWidth: cw(25) },
+      8: { cellWidth: cw(24) },
+      9: { cellWidth: cw(24) },
+      10: { cellWidth: cw(36) },
     },
     didDrawCell: cellData => {
       if (cellData.section === 'body' && cellData.column.index === 10) {
         const photos = docPhotoMap.get(cellData.row.index);
         if (photos && photos.length > 0) {
-          const pad = 1.8;
+          const pad = 1.4;
           const availW = cellData.cell.width - pad * 2;
           const availH = cellData.cell.height - pad * 2;
           const count = Math.min(2, photos.length);
-          const gap = count > 1 ? 1.8 : 0;
+          const gap = count > 1 ? 1.5 : 0;
           const maxSlotH = (availH - gap * (count - 1)) / count;
-          const imgW = Math.min(availW, 28);
+          const imgW = Math.min(availW, isPortrait ? 20 : 28);
           const imgH = Math.min(maxSlotH, imgW * 0.72, 20);
           const totalStackH = count * imgH + gap * (count - 1);
           const startY = cellData.cell.y + (cellData.cell.height - totalStackH) / 2;
@@ -1150,6 +1184,17 @@ export async function exportFoodCostReportPDF(data: FoodCostReportData) {
       }
     },
   });
+
+  if (options?.signatures && options.signatures.length > 0) {
+    const finalY = ((doc as any).lastAutoTable?.finalY || 120) + 6;
+    drawPdfSignaturesSection(doc, options.signatures, {
+      startY: finalY,
+      leftMargin: left,
+      rightMargin: 10,
+      sppgId: options.sppgId,
+      defaultCity: options.defaultCity,
+    });
+  }
 
   doc.save('Laporan_Food_Cost_SPPG_TMG2.pdf');
 }

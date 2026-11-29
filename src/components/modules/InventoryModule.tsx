@@ -4,7 +4,6 @@ import { DataTable, Column } from '../common/DataTable';
 import { EmptyState } from '../common/EmptyState';
 import { Modal } from '../common/Modal';
 import { ConfirmDialog } from '../common/ConfirmDialog';
-import { PrintHeader } from '../common/PrintHeader';
 import { NumericInput } from '../common/NumericInput';
 import {
   exportTableToPDF,
@@ -126,6 +125,21 @@ export const InventoryModule: React.FC = () => {
 
   // Active Sub-Tab
   const [activeTab, setActiveTab] = useState<InventoryTab>('stok_gudang');
+
+  React.useEffect(() => {
+    const labels: Record<InventoryTab, string> = {
+      stok_gudang: '1. Inventaris Stok & FEFO',
+      mutasi_barang: '2. Riwayat Mutasi (Masuk, Keluar, Retur)',
+      kartu_stok: '3. Buku Kartu Stok (Stock Card)',
+      stok_opname: '4. Stok Opname (Fisik vs Sistem)',
+      rekap_penggunaan: '5. Rekap Penggunaan Bahan MBG',
+    };
+    window.dispatchEvent(
+      new CustomEvent('sppg-subtab-change', {
+        detail: { module: 'inventory', title: labels[activeTab] },
+      })
+    );
+  }, [activeTab]);
 
   // Selected Item for Stock Card Ledger
   const [selectedStockCardItemId, setSelectedStockCardItemId] = useState<string>(items[0]?.id || 'inv-1');
@@ -687,66 +701,149 @@ export const InventoryModule: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      {/* Compact Top Banner Header */}
-      <div className="bg-white dark:bg-slate-900 px-5 py-4 rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-[#1E3A8A] text-white flex items-center justify-center shadow-sm shrink-0">
-            <Boxes className="w-5 h-5 text-sky-300" />
-          </div>
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[10px] font-black px-2 py-0.5 rounded bg-blue-50 text-[#1E3A8A] dark:bg-sky-950 dark:text-sky-300 font-mono tracking-wider">
-                GUDANG & LOGISTIK MBG
-              </span>
-              <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded bg-teal-50 text-[#0D9488] dark:bg-teal-950 dark:text-teal-300">
-                <Link2 className="w-3 h-3" />
-                Stok Gudang Diambil Otomatis dari Hasil Input Quality Control ({qualityControlRecords.length} QC)
-              </span>
+      {/* Integrated Header & 2-Row Glassmorphism Navigation Container */}
+      <div className="relative overflow-hidden rounded-[20px] bg-gradient-to-br from-[#0F1E4A] via-[#172C6B] to-[#1E3A8A] text-white border border-blue-800/70 shadow-lg p-4 sm:p-5 space-y-4">
+        {/* Baris 1: Identitas Modul & Kontrol Aksi Utama */}
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3.5">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="w-11 h-11 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15 text-white flex items-center justify-center shadow-sm shrink-0">
+              <Boxes className="w-5 h-5 text-[#2DD4BF]" />
             </div>
-            <h2 className="text-lg sm:text-xl font-extrabold text-slate-900 dark:text-white mt-0.5">
-              Modul Pengadaan dan Gudang (Inventory Control)
-            </h2>
-            <p className="text-xs text-slate-600 dark:text-slate-400">
-              Alur Terhubung: Perencanaan Menu → RAB → Purchase Order → Quality Control → Stok Gudang & Kartu Stok
-            </p>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-blue-200/90">
+                <span className="font-bold tracking-wider text-[#2DD4BF]">GUDANG &amp; LOGISTIK MBG</span>
+                <span aria-hidden="true">·</span>
+                <span className="inline-flex items-center gap-1 text-teal-200">
+                  <Link2 className="w-3 h-3 shrink-0" />
+                  Stok Gudang Diambil Otomatis dari Hasil Input Quality Control ({qualityControlRecords.length} QC)
+                </span>
+              </div>
+              <h2 className="text-lg sm:text-xl font-extrabold text-white tracking-tight mt-0.5 truncate">
+                Modul Pengadaan dan Gudang (Inventory Control)
+              </h2>
+              <p className="text-xs text-blue-100/80 truncate">
+                Alur Terhubung: Perencanaan Menu → RAB → Purchase Order → Quality Control → Stok Gudang &amp; Kartu Stok
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <DynamicFormEditToggleBar
+              formId={builderInvFormId}
+              isEditing={isEditingInvSchema}
+              onToggleEdit={() => setIsEditingInvSchema(v => !v)}
+              extraSelector={
+                <select
+                  value={builderInvFormId}
+                  onChange={e => setBuilderInvFormId(e.target.value as DynamicFormId)}
+                  aria-label="Pilih Form Gudang untuk Diedit"
+                  className="min-h-[38px] px-2.5 py-2 rounded-xl border border-white/20 bg-white/10 backdrop-blur-md text-xs font-bold text-white cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#2DD4BF]/70"
+                >
+                  <option value="inventory_item_form" className="bg-slate-900 text-white">Form Data Barang Gudang</option>
+                  <option value="inventory_mutation_form" className="bg-slate-900 text-white">Form Mutasi Barang Masuk/Keluar</option>
+                </select>
+              }
+            />
+            <button
+              type="button"
+              onClick={() => syncInventoryFromQualityControl()}
+              className="min-h-[38px] inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#0D9488] hover:bg-teal-600 text-white rounded-xl text-xs font-bold shadow-sm transition-all duration-200 whitespace-nowrap shrink-0 cursor-pointer"
+              title="Sinkronkan ulang seluruh penerimaan stok gudang langsung dari hasil Quality Control (QC)"
+            >
+              <RefreshCw className="w-4 h-4 shrink-0" />
+              <span>Sinkron Ulang dari Hasil QC</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => items[0] && handleOpenQuickMutation(items[0], 'Barang Keluar')}
+              className="min-h-[38px] inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#2563EB] hover:bg-blue-500 text-white border border-blue-400/40 rounded-xl text-xs font-bold shadow-sm transition-all duration-200 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <ArrowDownRight className="w-4 h-4 shrink-0" />
+              <span>Catat Barang Keluar / Retur</span>
+            </button>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <DynamicFormEditToggleBar
-            formId={builderInvFormId}
-            isEditing={isEditingInvSchema}
-            onToggleEdit={() => setIsEditingInvSchema(v => !v)}
-            extraSelector={
-              <select
-                value={builderInvFormId}
-                onChange={e => setBuilderInvFormId(e.target.value as DynamicFormId)}
-                className="px-2.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-800 dark:text-slate-100"
-              >
-                <option value="inventory_item_form">Form Data Barang Gudang</option>
-                <option value="inventory_mutation_form">Form Mutasi Barang Masuk/Keluar</option>
-              </select>
-            }
-          />
-          <button
-            type="button"
-            onClick={() => syncInventoryFromQualityControl()}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-teal-50 hover:bg-teal-100 dark:bg-teal-950/60 dark:hover:bg-teal-900/70 text-[#0D9488] dark:text-teal-300 border border-teal-200 dark:border-teal-800 rounded-xl text-xs font-bold shadow-xs transition-all duration-200 ease-in-out"
-            title="Sinkronkan ulang seluruh penerimaan stok gudang langsung dari hasil Quality Control (QC)"
+        {/* Baris 2: Segmented Glassmorphism Sub-Menu Navigation (1 - 5) */}
+        {hasPermission('inventory', 'view') && (
+          <nav
+            aria-label="Navigasi Submenu Gudang & Stok Bahan"
+            className="pt-3 border-t border-white/15"
           >
-            <RefreshCw className="w-4 h-4" />
-            <span>Sinkron Ulang dari Hasil QC</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => items[0] && handleOpenQuickMutation(items[0], 'Barang Keluar')}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#1E3A8A] hover:bg-blue-900 dark:bg-sky-600 dark:hover:bg-sky-500 text-white rounded-xl text-xs font-bold shadow-xs transition-all duration-200 ease-in-out"
-          >
-            <ArrowDownRight className="w-4 h-4" />
-            <span>Catat Barang Keluar / Retur</span>
-          </button>
-        </div>
+            <div className="p-1.5 rounded-2xl bg-[#0B1739]/55 backdrop-blur-md border border-white/15 flex flex-nowrap lg:flex-wrap items-center gap-1.5 overflow-x-auto no-scrollbar">
+              {[
+                {
+                  key: 'stok_gudang' as InventoryTab,
+                  label: '1. Inventaris Stok & FEFO',
+                  icon: <Warehouse className="w-4 h-4 shrink-0" />,
+                  badge: `${items.length} Item`,
+                },
+                {
+                  key: 'mutasi_barang' as InventoryTab,
+                  label: '2. Riwayat Mutasi (Masuk, Keluar, Retur)',
+                  icon: <ArrowRightLeft className="w-4 h-4 shrink-0" />,
+                  badge: `${mutations.length} Transaksi`,
+                },
+                {
+                  key: 'kartu_stok' as InventoryTab,
+                  label: '3. Buku Kartu Stok (Stock Card)',
+                  icon: <ClipboardList className="w-4 h-4 shrink-0" />,
+                },
+                {
+                  key: 'stok_opname' as InventoryTab,
+                  label: '4. Stok Opname (Fisik vs Sistem)',
+                  icon: <Scale className="w-4 h-4 shrink-0" />,
+                  badge: `${opnameList.length} Opname`,
+                },
+                {
+                  key: 'rekap_penggunaan' as InventoryTab,
+                  label: '5. Rekap Penggunaan Bahan MBG',
+                  icon: <FileSpreadsheet className="w-4 h-4 shrink-0" />,
+                },
+              ].map(tab => {
+                const isActive = activeTab === tab.key;
+                return (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    aria-current={isActive ? 'page' : undefined}
+                    onClick={() => setActiveTab(tab.key)}
+                    className={`relative min-h-[42px] inline-flex items-center justify-between gap-2.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer ${
+                      isActive
+                        ? 'bg-[#2563EB] text-white shadow-md shadow-blue-950/40 border border-blue-400/50'
+                        : 'bg-[#10214F]/45 text-slate-200/85 hover:bg-white/10 hover:text-white border border-white/15'
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      <span className={isActive ? 'text-[#2DD4BF]' : 'text-blue-200/80'}>
+                        {tab.icon}
+                      </span>
+                      <span>{tab.label}</span>
+                    </span>
+                    {tab.badge && (
+                      <span
+                        className={`px-2 py-0.5 rounded-lg text-[10px] font-bold tabular-nums shrink-0 ${
+                          isActive
+                            ? 'bg-white/20 text-white'
+                            : 'bg-white/10 text-blue-100/90 border border-white/10'
+                        }`}
+                      >
+                        {tab.badge}
+                      </span>
+                    )}
+                    {isActive && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute inset-x-3 bottom-0 h-[3px] rounded-full bg-[#2DD4BF]"
+                      />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </nav>
+        )}
       </div>
 
       {isEditingInvSchema && (
@@ -756,64 +853,100 @@ export const InventoryModule: React.FC = () => {
         />
       )}
 
-      {/* KPI Summary Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 items-stretch">
-        <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-sm hover:-translate-y-0.5 hover:shadow-md transition-all duration-200 ease-out flex flex-col justify-between h-full">
-          <div className="text-[11px] text-slate-600 dark:text-slate-400 uppercase font-bold flex items-center justify-between gap-2">
-            <span>Total Komoditas Gudang</span>
-            <span className="w-8 h-8 rounded-lg bg-blue-50 text-[#1E3A8A] dark:bg-sky-950/60 dark:text-sky-400 flex items-center justify-center shrink-0">
-              <Warehouse className="w-4 h-4" />
-            </span>
+      {/* KPI Summary Cards (Redesigned 20px Cards) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5 items-stretch">
+        <div className="group bg-white dark:bg-slate-900 p-5 rounded-[20px] border border-blue-100/90 dark:border-slate-800 shadow-[0_8px_24px_-6px_rgba(30,58,138,0.08)] hover:shadow-[0_14px_30px_-8px_rgba(30,58,138,0.14)] hover:-translate-y-0.5 transition-all duration-200 flex flex-col justify-between h-full min-w-0">
+          <div className="min-w-0">
+            <div className="flex items-start justify-between gap-3">
+              <span className="text-xs font-bold text-slate-600 dark:text-slate-300 leading-snug">
+                Komoditas Gudang
+              </span>
+              <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-[#1E3A8A] dark:text-sky-400 flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105">
+                <Warehouse className="w-5 h-5" />
+              </div>
+            </div>
+            <div className="text-xl sm:text-2xl xl:text-[26px] font-extrabold tracking-tight text-[#1E3A8A] dark:text-sky-300 font-mono tabular-nums mt-3 leading-tight break-words">
+              {kpiData.totalItems}{' '}
+              <span className="text-sm font-sans font-bold text-slate-500 dark:text-slate-400">Komoditas</span>
+            </div>
           </div>
-          <div className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white font-mono tabular-nums mt-2">
-            {kpiData.totalItems} Komoditas
+          <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mt-3.5 pt-3 border-t border-slate-100 dark:border-slate-800">
+            Bahan Basah &amp; Kering
           </div>
-          <div className="text-[11px] text-slate-600 dark:text-slate-400 mt-1">Bahan Basah & Kering</div>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-sm hover:-translate-y-0.5 hover:shadow-md transition-all duration-200 ease-out flex flex-col justify-between h-full">
-          <div className="text-[11px] text-slate-600 dark:text-slate-400 uppercase font-bold flex items-center justify-between gap-2">
-            <span>Peringatan Stok Minimum</span>
-            <span className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${kpiData.criticalCount > 0 ? 'bg-rose-50 text-[#E11D48] dark:bg-rose-950/60 dark:text-rose-400' : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'}`}>
-              <AlertTriangle className="w-4 h-4" />
-            </span>
+        <div className="group bg-gradient-to-br from-white to-sky-50/70 dark:from-slate-900 dark:to-slate-900 p-5 rounded-[20px] border border-sky-100/90 dark:border-slate-800 shadow-[0_8px_24px_-6px_rgba(30,58,138,0.08)] hover:shadow-[0_14px_30px_-8px_rgba(30,58,138,0.14)] hover:-translate-y-0.5 transition-all duration-200 flex flex-col justify-between h-full min-w-0">
+          <div className="min-w-0">
+            <div className="flex items-start justify-between gap-3">
+              <span className="text-xs font-bold text-slate-600 dark:text-slate-300 leading-snug">
+                Stok Minimum
+              </span>
+              <div
+                className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105 ${
+                  kpiData.criticalCount > 0
+                    ? 'bg-rose-50 text-[#E11D48] dark:bg-rose-950/60 dark:text-rose-400'
+                    : 'bg-teal-50 text-[#0D9488] dark:bg-teal-950/60 dark:text-teal-400'
+                }`}
+              >
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+            </div>
+            <div
+              className={`text-xl sm:text-2xl xl:text-[26px] font-extrabold tracking-tight font-mono tabular-nums mt-3 leading-tight break-words ${
+                kpiData.criticalCount > 0 ? 'text-[#E11D48]' : 'text-slate-900 dark:text-white'
+              }`}
+            >
+              {kpiData.criticalCount}{' '}
+              <span className="text-sm font-sans font-bold text-slate-500 dark:text-slate-400">Item Kritis</span>
+            </div>
           </div>
           <div
-            className={`text-2xl font-bold tracking-tight font-mono tabular-nums mt-2 ${
-              kpiData.criticalCount > 0 ? 'text-[#E11D48]' : 'text-slate-900 dark:text-white'
+            className={`text-[11px] font-bold mt-3.5 pt-3 border-t border-slate-100 dark:border-slate-800 ${
+              kpiData.criticalCount > 0 ? 'text-[#E11D48]' : 'text-[#0D9488]'
             }`}
           >
-            {kpiData.criticalCount} Item Kritis
-          </div>
-          <div className={`text-[11px] font-semibold mt-1 ${kpiData.criticalCount > 0 ? 'text-[#E11D48]' : 'text-[#0D9488]'}`}>
             {kpiData.criticalCount > 0 ? 'Wajib terbitkan PO segera' : 'Seluruh stok di atas batas aman'}
           </div>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-sm hover:-translate-y-0.5 hover:shadow-md transition-all duration-200 ease-out flex flex-col justify-between h-full">
-          <div className="text-[11px] text-slate-600 dark:text-slate-400 uppercase font-bold flex items-center justify-between gap-2">
-            <span>Total Valuasi Nilai Stok</span>
-            <span className="w-8 h-8 rounded-lg bg-teal-50 text-[#0D9488] dark:bg-teal-950/60 dark:text-teal-400 flex items-center justify-center shrink-0">
-              <DollarSign className="w-4 h-4" />
-            </span>
+        <div className="group bg-gradient-to-br from-white to-blue-50/70 dark:from-slate-900 dark:to-slate-900 p-5 rounded-[20px] border border-blue-100/90 dark:border-slate-800 shadow-[0_8px_24px_-6px_rgba(13,148,136,0.08)] hover:shadow-[0_14px_30px_-8px_rgba(13,148,136,0.15)] hover:-translate-y-0.5 transition-all duration-200 flex flex-col justify-between h-full min-w-0">
+          <div className="min-w-0">
+            <div className="flex items-start justify-between gap-3">
+              <span className="text-xs font-bold text-slate-600 dark:text-slate-300 leading-snug">
+                Valuasi Nilai Stok
+              </span>
+              <div className="w-10 h-10 rounded-xl bg-teal-50 text-[#0D9488] dark:bg-teal-950/60 dark:text-teal-400 flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105">
+                <DollarSign className="w-5 h-5" />
+              </div>
+            </div>
+            <div
+              className="text-lg sm:text-xl xl:text-[23px] font-extrabold tracking-tight text-[#0D9488] dark:text-teal-300 font-mono tabular-nums mt-3 leading-tight break-words"
+              title={formatRupiah(kpiData.totalValuation)}
+            >
+              {formatRupiah(kpiData.totalValuation)}
+            </div>
           </div>
-          <div className="text-2xl font-bold tracking-tight text-[#0D9488] font-mono tabular-nums mt-2">
-            {formatRupiah(kpiData.totalValuation)}
+          <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mt-3.5 pt-3 border-t border-slate-100 dark:border-slate-800">
+            Aset Bahan Pangan Tersimpan
           </div>
-          <div className="text-[11px] text-slate-600 dark:text-slate-400 mt-1">Aset Bahan Pangan Tersimpan</div>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-sm hover:-translate-y-0.5 hover:shadow-md transition-all duration-200 ease-out flex flex-col justify-between h-full">
-          <div className="text-[11px] text-slate-600 dark:text-slate-400 uppercase font-bold flex items-center justify-between gap-2">
-            <span>FEFO Mendekati Expired</span>
-            <span className="w-8 h-8 rounded-lg bg-amber-50 text-[#D97706] dark:bg-amber-950/60 dark:text-amber-400 flex items-center justify-center shrink-0">
-              <Clock className="w-4 h-4" />
-            </span>
+        <div className="group bg-white dark:bg-slate-900 p-5 rounded-[20px] border border-blue-100/90 dark:border-slate-800 shadow-[0_8px_24px_-6px_rgba(217,119,6,0.08)] hover:shadow-[0_14px_30px_-8px_rgba(217,119,6,0.15)] hover:-translate-y-0.5 transition-all duration-200 flex flex-col justify-between h-full min-w-0">
+          <div className="min-w-0">
+            <div className="flex items-start justify-between gap-3">
+              <span className="text-xs font-bold text-slate-600 dark:text-slate-300 leading-snug">
+                FEFO Mendekati Expired
+              </span>
+              <div className="w-10 h-10 rounded-xl bg-amber-50 text-[#D97706] dark:bg-amber-950/60 dark:text-amber-400 flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105">
+                <Clock className="w-5 h-5" />
+              </div>
+            </div>
+            <div className="text-xl sm:text-2xl xl:text-[26px] font-extrabold tracking-tight text-[#D97706] dark:text-amber-400 font-mono tabular-nums mt-3 leading-tight break-words">
+              {kpiData.expiringSoonItems.length}{' '}
+              <span className="text-sm font-sans font-bold text-slate-500 dark:text-slate-400">Batch</span>
+            </div>
           </div>
-          <div className="text-2xl font-bold tracking-tight text-[#D97706] font-mono tabular-nums mt-2">
-            {kpiData.expiringSoonItems.length} Batch
-          </div>
-          <div className="text-[11px] text-[#D97706] dark:text-amber-400 font-semibold mt-1">
+          <div className="text-[11px] font-bold text-[#D97706] dark:text-amber-400 mt-3.5 pt-3 border-t border-slate-100 dark:border-slate-800">
             Kadaluarsa dalam &le; 5 Hari
           </div>
         </div>
@@ -851,68 +984,6 @@ export const InventoryModule: React.FC = () => {
           </button>
         </div>
       )}
-
-      {/* Sub-Tabs Navigation (Responsive Pill Tabs) */}
-      <div className="bg-white dark:bg-slate-900 p-1.5 rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-sm">
-        <div className="flex flex-nowrap sm:flex-wrap items-center gap-1.5 overflow-x-auto no-scrollbar text-xs font-semibold">
-          {[
-            {
-              key: 'stok_gudang' as InventoryTab,
-              label: '1. Inventaris Stok & FEFO',
-              icon: <Warehouse className="w-4 h-4 shrink-0" />,
-              badge: `${items.length} Item`,
-            },
-            {
-              key: 'mutasi_barang' as InventoryTab,
-              label: '2. Riwayat Mutasi (Masuk, Keluar, Retur)',
-              icon: <ArrowRightLeft className="w-4 h-4 shrink-0" />,
-              badge: `${mutations.length} Transaksi`,
-            },
-            {
-              key: 'kartu_stok' as InventoryTab,
-              label: '3. Buku Kartu Stok (Stock Card)',
-              icon: <ClipboardList className="w-4 h-4 shrink-0" />,
-            },
-            {
-              key: 'stok_opname' as InventoryTab,
-              label: '4. Stok Opname (Fisik vs Sistem)',
-              icon: <Scale className="w-4 h-4 shrink-0" />,
-              badge: `${opnameList.length} Opname`,
-            },
-            {
-              key: 'rekap_penggunaan' as InventoryTab,
-              label: '5. Rekap Penggunaan Bahan MBG',
-              icon: <FileSpreadsheet className="w-4 h-4 shrink-0" />,
-            },
-          ].map(tab => {
-            const isActive = activeTab === tab.key;
-            return (
-              <button
-                key={tab.key}
-                type="button"
-                onClick={() => setActiveTab(tab.key)}
-                className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer ${
-                  isActive
-                    ? 'bg-[#1E3A8A] text-white shadow-sm dark:bg-sky-600'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-300 dark:hover:text-white dark:hover:bg-slate-800'
-                }`}
-              >
-                {tab.icon}
-                <span>{tab.label}</span>
-                {tab.badge && (
-                  <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums ${
-                    isActive
-                      ? 'bg-white/20 text-white'
-                      : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
-                  }`}>
-                    {tab.badge}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-      </div>
 
       {/* ========================================================================= */}
       {/* TAB 1: INVENTARIS STOK GUDANG & METODE FEFO */}
@@ -969,7 +1040,14 @@ export const InventoryModule: React.FC = () => {
                 <span>PDF Stok</span>
               </button>
               <button
-                onClick={triggerPrint}
+                onClick={() =>
+                  triggerPrint({
+                    targetSelector: '#print-inventory-stock-table',
+                    title: 'Daftar Inventaris Bahan Pangan & Gudang',
+                    fileName: 'Cetak_Inventaris_Bahan_Gudang',
+                    orientation: 'landscape',
+                  })
+                }
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-lg text-xs font-bold transition-all duration-200 ease-in-out"
               >
                 <Printer className="w-3.5 h-3.5" />
@@ -980,6 +1058,7 @@ export const InventoryModule: React.FC = () => {
 
           {/* DataTable Inventaris */}
           <DataTable
+            id="print-inventory-stock-table"
             title="Daftar Inventaris Bahan Pangan & Gudang"
             subtitle="Formula: Stok Akhir = Stok Awal + Barang Masuk - Barang Keluar • Pengendalian FEFO"
             data={filteredInventory}
@@ -1218,7 +1297,14 @@ export const InventoryModule: React.FC = () => {
                 <span>PDF Mutasi</span>
               </button>
               <button
-                onClick={triggerPrint}
+                onClick={() =>
+                  triggerPrint({
+                    targetSelector: '#print-inventory-mutation-table',
+                    title: 'Buku Riwayat Mutasi Barang Gudang',
+                    fileName: 'Cetak_Log_Mutasi_Gudang',
+                    orientation: 'landscape',
+                  })
+                }
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-lg text-xs font-bold transition"
               >
                 <Printer className="w-3.5 h-3.5" />
@@ -1229,6 +1315,7 @@ export const InventoryModule: React.FC = () => {
 
           {/* DataTable Mutasi */}
           <DataTable
+            id="print-inventory-mutation-table"
             title="Buku Riwayat Mutasi Barang Gudang"
             subtitle="Rekam jejak kronologis pergerakan bahan masuk, keluar dapur, dan retur"
             data={filteredMutations}

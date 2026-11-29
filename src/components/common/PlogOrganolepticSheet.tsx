@@ -2,7 +2,12 @@ import React from 'react';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { BGNLogo } from './OfficialLogos';
-import { parseLocalDate } from '../../lib/exportUtils';
+import { OfficialSignatureGrid } from './OfficialSignatureGrid';
+import {
+  drawPdfSignaturesSection,
+  parseLocalDate,
+  ReportSignatureEntry,
+} from '../../lib/exportUtils';
 import {
   CookingInspectionRecord,
   MasterVolunteer,
@@ -376,12 +381,18 @@ interface PlogOrganolepticSheetProps {
   data: PlogOrganolepticData;
   onPreviewPhoto?: (photo: { label: string; url: string; caption?: string }) => void;
   className?: string;
+  signatures?: ReportSignatureEntry[];
+  defaultCity?: string;
+  fallbackSppgId?: string;
 }
 
 export const PlogOrganolepticSheet: React.FC<PlogOrganolepticSheetProps> = ({
   data,
   onPreviewPhoto,
   className = '',
+  signatures,
+  defaultCity,
+  fallbackSppgId,
 }) => {
   return (
     <div
@@ -649,41 +660,58 @@ export const PlogOrganolepticSheet: React.FC<PlogOrganolepticSheetProps> = ({
         )}
       </div>
 
-      {/* BLOK TANDA TANGAN 2 KOLOM (Sesuai Format Surat Gambar) */}
-      <div className="mt-6 grid grid-cols-12 text-[11.5px] sm:text-[12px] text-black font-sans">
-        {/* Kiri: Membuat, Pengawas Gizi */}
-        <div className="col-span-5 text-center flex flex-col justify-between min-h-[120px]">
-          <div>
-            <p>Membuat,</p>
-            <p className="font-medium">Pengawas Gizi</p>
+      {/* BLOK TANDA TANGAN & KOLOM PARAF PEJABAT */}
+      {signatures && signatures.length > 0 ? (
+        <OfficialSignatureGrid
+          signatures={signatures}
+          defaultLocationDate={defaultCity}
+          fallbackSppgId={fallbackSppgId || data.sppgId}
+          variant="formal"
+        />
+      ) : (
+        <div className="mt-6 grid grid-cols-12 text-[11.5px] sm:text-[12px] text-black font-sans">
+          {/* Kiri: Membuat, Pengawas Gizi */}
+          <div className="col-span-5 text-center flex flex-col items-center justify-between min-h-[140px]">
+            <div>
+              <p>Membuat,</p>
+              <p className="font-medium">Pengawas Gizi</p>
+            </div>
+            <div className="my-2 w-28 h-14 border border-dashed border-slate-500 print:border-black rounded p-1 flex items-start">
+              <span className="text-[8.5px] uppercase tracking-wider text-slate-500 print:text-black font-semibold">
+                Paraf
+              </span>
+            </div>
+            <div>
+              <p className="font-bold">{data.officerName}</p>
+            </div>
           </div>
-          <div className="h-14" />
-          <div>
-            <p className="font-bold">{data.officerName}</p>
+
+          <div className="col-span-2" />
+
+          {/* Kanan: Diperiksa oleh Kepala SPPG + NIP */}
+          <div className="col-span-5 text-center flex flex-col items-center justify-between min-h-[140px]">
+            <div>
+              <p>Diperiksa oleh</p>
+              <p className="font-medium">Kepala {data.sppgFooterName}</p>
+            </div>
+            <div className="my-2 w-28 h-14 border border-dashed border-slate-500 print:border-black rounded p-1 flex items-start">
+              <span className="text-[8.5px] uppercase tracking-wider text-slate-500 print:text-black font-semibold">
+                Paraf
+              </span>
+            </div>
+            <div>
+              <p className="font-bold">{data.kepalaSppgName}</p>
+              {data.kepalaSppgNip ? (
+                <p className="font-bold text-[11px] mt-0.5">NIP. {data.kepalaSppgNip}</p>
+              ) : (
+                <p className="text-[10.5px] text-slate-600 font-mono mt-0.5">
+                  ID SPPG: {data.sppgId}
+                </p>
+              )}
+            </div>
           </div>
         </div>
-
-        <div className="col-span-2" />
-
-        {/* Kanan: Diperiksa oleh Kepala SPPG + NIP */}
-        <div className="col-span-5 text-center flex flex-col justify-between min-h-[120px]">
-          <div>
-            <p>Diperiksa oleh</p>
-            <p className="font-medium">Kepala {data.sppgFooterName}</p>
-          </div>
-          <div className="h-14" />
-          <div>
-            <p className="font-bold">{data.kepalaSppgName}</p>
-            {data.kepalaSppgNip ? (
-              <p className="font-bold text-[11px] mt-0.5">NIP. {data.kepalaSppgNip}</p>
-            ) : (
-              <p className="text-[10.5px] text-slate-600 font-mono mt-0.5">
-                ID SPPG: {data.sppgId}
-              </p>
-            )}
-          </div>
-        </div>
-      </div>
+      )}
     </div>
   );
 };
@@ -744,16 +772,27 @@ async function loadImageForPdf(url: string): Promise<LoadedPdfImage | null> {
   });
 }
 
-export async function exportPlogOrganolepticPDF(data: PlogOrganolepticData) {
+export async function exportPlogOrganolepticPDF(
+  data: PlogOrganolepticData,
+  options?: {
+    orientation?: 'portrait' | 'landscape';
+    signatures?: ReportSignatureEntry[];
+    sppgId?: string;
+    defaultCity?: string;
+  }
+) {
+  const orientation = options?.orientation || 'portrait';
   const doc = new jsPDF({
-    orientation: 'portrait',
+    orientation,
     unit: 'mm',
     format: 'a4',
   });
 
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
   const left = 14;
-  const right = 196;
-  const pageCenterX = 105;
+  const right = pageWidth - 14;
+  const pageCenterX = pageWidth / 2;
 
   const [bgnLogoImg, wetPhotoImg, dryPhotoImg] = await Promise.all([
     loadImageForPdf('/assets/aistudio/Badan_Gizi_Nasional__BGN__Logo_-_Colored_-_zonalogo.com_5e10d066.png'),
@@ -895,6 +934,9 @@ export async function exportPlogOrganolepticPDF(data: PlogOrganolepticData) {
     bodyRows.push(baseRow);
   });
 
+  const scale = (pageWidth - left * 2) / 182;
+  const cw = (val: number) => Number((val * scale).toFixed(2));
+
   autoTable(doc, {
     startY: y + 1.5,
     margin: { left, right: 14 },
@@ -938,14 +980,14 @@ export async function exportPlogOrganolepticPDF(data: PlogOrganolepticData) {
       lineWidth: 0.25,
     },
     columnStyles: {
-      0: { cellWidth: 8, halign: 'center' },
-      1: { cellWidth: 34, halign: 'left' },
-      2: { cellWidth: 44, halign: 'left' },
-      3: { cellWidth: 13, halign: 'center' },
-      4: { cellWidth: 12, halign: 'center', fontStyle: 'bold' },
-      5: { cellWidth: 16, halign: 'center', fontStyle: 'bold' },
-      6: { cellWidth: 23, halign: 'left' },
-      7: { cellWidth: 32, halign: 'center' },
+      0: { cellWidth: cw(8), halign: 'center' },
+      1: { cellWidth: cw(34), halign: 'left' },
+      2: { cellWidth: cw(44), halign: 'left' },
+      3: { cellWidth: cw(13), halign: 'center' },
+      4: { cellWidth: cw(12), halign: 'center', fontStyle: 'bold' },
+      5: { cellWidth: cw(16), halign: 'center', fontStyle: 'bold' },
+      6: { cellWidth: cw(23), halign: 'left' },
+      7: { cellWidth: cw(32), halign: 'center' },
     },
     didParseCell: hookData => {
       if (
@@ -1014,6 +1056,10 @@ export async function exportPlogOrganolepticPDF(data: PlogOrganolepticData) {
   // CATATAN SECTION
   const finalY = (doc as any).lastAutoTable?.finalY || y + 110;
   let ny = finalY + 5;
+  if (ny > pageHeight - 40) {
+    doc.addPage();
+    ny = 20;
+  }
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8.5);
@@ -1038,34 +1084,57 @@ export async function exportPlogOrganolepticPDF(data: PlogOrganolepticData) {
     ny += 5;
   }
 
-  // TANDA TANGAN 2 KOLOM
-  let sigY = ny + 3;
-  if (sigY > 252) {
-    doc.addPage();
-    sigY = 22;
-  }
-
-  const leftColCenter = left + 40;
-  const rightColCenter = right - 44;
-
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.8);
-  doc.text('Membuat,', leftColCenter, sigY, { align: 'center' });
-  doc.text('Pengawas Gizi', leftColCenter, sigY + 4.5, { align: 'center' });
-
-  doc.text('Diperiksa oleh', rightColCenter, sigY, { align: 'center' });
-  doc.text(`Kepala ${data.sppgFooterName}`, rightColCenter, sigY + 4.5, { align: 'center' });
-
-  doc.setFont('helvetica', 'bold');
-  doc.text(data.officerName, leftColCenter, sigY + 24, { align: 'center' });
-  doc.text(data.kepalaSppgName, rightColCenter, sigY + 24, { align: 'center' });
-
-  doc.setFontSize(8.2);
-  if (data.kepalaSppgNip) {
-    doc.text(`NIP. ${data.kepalaSppgNip}`, rightColCenter, sigY + 28.5, { align: 'center' });
+  // TANDA TANGAN & KOLOM PARAF PEJABAT
+  const sigStartY = ny + 3;
+  if (options?.signatures && options.signatures.length > 0) {
+    drawPdfSignaturesSection(doc, options.signatures, {
+      startY: sigStartY,
+      leftMargin: left,
+      rightMargin: 14,
+      sppgId: options.sppgId || data.sppgId,
+      defaultCity: options.defaultCity,
+    });
   } else {
+    let sigY = sigStartY;
+    if (sigY + 40 > pageHeight - 10) {
+      doc.addPage();
+      sigY = 22;
+    }
+
+    const leftColCenter = left + 40;
+    const rightColCenter = right - 44;
+
     doc.setFont('helvetica', 'normal');
-    doc.text(`ID SPPG: ${data.sppgId}`, rightColCenter, sigY + 28.5, { align: 'center' });
+    doc.setFontSize(8.8);
+    doc.text('Membuat,', leftColCenter, sigY, { align: 'center' });
+    doc.text('Pengawas Gizi', leftColCenter, sigY + 4.5, { align: 'center' });
+
+    doc.text('Diperiksa oleh', rightColCenter, sigY, { align: 'center' });
+    doc.text(`Kepala ${data.sppgFooterName}`, rightColCenter, sigY + 4.5, { align: 'center' });
+
+    [leftColCenter, rightColCenter].forEach(cx => {
+      doc.setDrawColor(148, 163, 184);
+      doc.setLineWidth(0.25);
+      doc.rect(cx - 14, sigY + 7, 28, 12, 'S');
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(6);
+      doc.setTextColor(100, 116, 139);
+      doc.text('Paraf', cx - 12.5, sigY + 10.2);
+      doc.setTextColor(0, 0, 0);
+    });
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.8);
+    doc.text(data.officerName, leftColCenter, sigY + 24, { align: 'center' });
+    doc.text(data.kepalaSppgName, rightColCenter, sigY + 24, { align: 'center' });
+
+    doc.setFontSize(8.2);
+    if (data.kepalaSppgNip) {
+      doc.text(`NIP. ${data.kepalaSppgNip}`, rightColCenter, sigY + 28.5, { align: 'center' });
+    } else {
+      doc.setFont('helvetica', 'normal');
+      doc.text(`ID SPPG: ${data.sppgId}`, rightColCenter, sigY + 28.5, { align: 'center' });
+    }
   }
 
   doc.save(`Laporan_Pemeriksaan_Makanan_${data.rawDate}.pdf`);

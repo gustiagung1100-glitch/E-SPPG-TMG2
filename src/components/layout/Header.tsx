@@ -66,6 +66,7 @@ const MODULE_SEARCH_INDEX: { module: ModuleKey; title: string; keywords: string 
   { module: 'volunteers', title: 'Presensi Relawan', keywords: 'presensi absen sdm relawan hadir izin sakit pengganti' },
   { module: 'letters', title: 'Tata Persuratan & SPK', keywords: 'surat masuk keluar spk bast dokumen disposisi' },
   { module: 'reports', title: 'Cetak Laporan', keywords: 'cetak laporan bast organoleptik food waste suhu ruang suhu pengolahan ccp excel pdf' },
+  { module: 'documentation', title: 'Dokumentasi', keywords: 'dokumentasi foto gambar galeri divisi quality control qc persiapan pengolahan pemorsian distribusi cuci ompreng bbm suhu jpg download' },
   { module: 'direct_whatsapp', title: 'Pengaturan Direct WhatsApp', keywords: 'whatsapp wa direct chat kirim pesan pengirim penerima internal sppg yayasan pic lembaga supplier' },
   { module: 'settings', title: 'Pengaturan & Hak Akses', keywords: 'pengaturan profil sppg rbac akses login audit log' },
 ];

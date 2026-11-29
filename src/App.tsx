@@ -36,6 +36,7 @@ import { SettingsModule } from './components/modules/SettingsModule';
 import { SupplierPortalModule } from './components/modules/SupplierPortalModule';
 import { MenuFlyerModule } from './components/modules/MenuFlyerModule';
 import { DirectWhatsAppModule } from './components/modules/DirectWhatsAppModule';
+import { DocumentationModule } from './components/modules/DocumentationModule';
 
 const moduleTitles: Record<ModuleKey, string> = {
   dashboard: 'Dashboard Terpadu',
@@ -55,6 +56,7 @@ const moduleTitles: Record<ModuleKey, string> = {
   volunteers: 'Presensi Relawan',
   letters: 'Tata Persuratan & SPK',
   reports: 'Cetak Laporan',
+  documentation: 'Dokumentasi',
   direct_whatsapp: 'Pengaturan & Kirim Direct WhatsApp',
   settings: 'Pengaturan SPPG & Hak Akses',
 };
@@ -214,6 +216,8 @@ const MainContent: React.FC<MainContentProps> = ({ activeModule, navigateToModul
         return <LettersModule />;
       case 'reports':
         return <ReportsModule onNavigate={mod => navigateToModule(mod)} />;
+      case 'documentation':
+        return <DocumentationModule onNavigate={mod => navigateToModule(mod)} />;
       case 'direct_whatsapp':
         return <DirectWhatsAppModule />;
       case 'settings':

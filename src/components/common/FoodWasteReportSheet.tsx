@@ -2,7 +2,12 @@ import React from 'react';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { BGNLogo } from './OfficialLogos';
-import { parseLocalDate } from '../../lib/exportUtils';
+import { OfficialSignatureGrid } from './OfficialSignatureGrid';
+import {
+  drawPdfSignaturesSection,
+  parseLocalDate,
+  ReportSignatureEntry,
+} from '../../lib/exportUtils';
 import { resolveMenuGrammages } from '../../lib/plogData';
 import {
   BeneficiaryAttendanceLog,
@@ -454,12 +459,18 @@ interface FoodWasteReportSheetProps {
   data: FoodWasteReportData;
   onPreviewPhoto?: (info: { label: string; url: string; caption?: string }) => void;
   className?: string;
+  signatures?: ReportSignatureEntry[];
+  defaultCity?: string;
+  fallbackSppgId?: string;
 }
 
 export const FoodWasteReportSheet: React.FC<FoodWasteReportSheetProps> = ({
   data,
   onPreviewPhoto,
   className = '',
+  signatures,
+  defaultCity,
+  fallbackSppgId,
 }) => {
   return (
     <div
@@ -634,24 +645,41 @@ export const FoodWasteReportSheet: React.FC<FoodWasteReportSheetProps> = ({
         </p>
       </div>
 
-      {/* TANDA TANGAN 2 KOLOM (PERSIS GAMBAR REFERENSI) */}
-      <div className="mt-6 grid grid-cols-2 gap-8 text-[10.5px] sm:text-[11px] text-black text-center">
-        <div className="flex flex-col items-center">
-          <p>Membuat,</p>
-          <p>Pengawas Gizi</p>
-          <div className="h-14 sm:h-16" />
-          <p className="font-bold">{data.nutritionOfficerName}</p>
+      {/* TANDA TANGAN & KOLOM PARAF PEJABAT */}
+      {signatures && signatures.length > 0 ? (
+        <OfficialSignatureGrid
+          signatures={signatures}
+          defaultLocationDate={defaultCity}
+          fallbackSppgId={fallbackSppgId || data.sppgId}
+          variant="formal"
+        />
+      ) : (
+        <div className="mt-6 grid grid-cols-2 gap-8 text-[10.5px] sm:text-[11px] text-black text-center">
+          <div className="flex flex-col items-center">
+            <p>Membuat,</p>
+            <p>Pengawas Gizi</p>
+            <div className="my-2 w-28 h-14 border border-dashed border-slate-500 print:border-black rounded p-1 flex items-start">
+              <span className="text-[8.5px] uppercase tracking-wider text-slate-500 print:text-black font-semibold">
+                Paraf
+              </span>
+            </div>
+            <p className="font-bold">{data.nutritionOfficerName}</p>
+          </div>
+          <div className="flex flex-col items-center">
+            <p>Diperiksa oleh</p>
+            <p>Kepala {data.sppgFooterName}</p>
+            <div className="my-2 w-28 h-14 border border-dashed border-slate-500 print:border-black rounded p-1 flex items-start">
+              <span className="text-[8.5px] uppercase tracking-wider text-slate-500 print:text-black font-semibold">
+                Paraf
+              </span>
+            </div>
+            <p className="font-bold">{data.headOfSppgName}</p>
+            <p className="text-[10px]">
+              {data.headOfSppgNip ? `NIP. ${data.headOfSppgNip}` : `ID SPPG: ${data.sppgId}`}
+            </p>
+          </div>
         </div>
-        <div className="flex flex-col items-center">
-          <p>Diperiksa oleh</p>
-          <p>Kepala {data.sppgFooterName}</p>
-          <div className="h-14 sm:h-16" />
-          <p className="font-bold">{data.headOfSppgName}</p>
-          <p className="text-[10px]">
-            {data.headOfSppgNip ? `NIP. ${data.headOfSppgNip}` : `ID SPPG: ${data.sppgId}`}
-          </p>
-        </div>
-      </div>
+      )}
     </div>
   );
 };
@@ -726,16 +754,27 @@ async function loadLogoPngDataUrl(url: string): Promise<string | null> {
   });
 }
 
-export async function exportFoodWasteReportPDF(data: FoodWasteReportData) {
+export async function exportFoodWasteReportPDF(
+  data: FoodWasteReportData,
+  options?: {
+    orientation?: 'portrait' | 'landscape';
+    signatures?: ReportSignatureEntry[];
+    sppgId?: string;
+    defaultCity?: string;
+  }
+) {
+  const orientation = options?.orientation || 'landscape';
   const doc = new jsPDF({
-    orientation: 'landscape',
+    orientation,
     unit: 'mm',
     format: 'a4',
   });
 
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
   const left = 12;
-  const right = 285;
-  const centerX = 148.5;
+  const right = pageWidth - 12;
+  const centerX = pageWidth / 2;
 
   const logoPromise = loadLogoPngDataUrl(
     '/assets/aistudio/Badan_Gizi_Nasional__BGN__Logo_-_Colored_-_zonalogo.com_5e10d066.png'
@@ -796,6 +835,10 @@ export async function exportFoodWasteReportPDF(data: FoodWasteReportData) {
     );
     cursorY += 20;
   } else {
+    const scale = (pageWidth - left * 2) / 273;
+    const cw = (val: number) => Number((val * scale).toFixed(2));
+    const isPortrait = orientation === 'portrait';
+
     for (let gIdx = 0; gIdx < data.groups.length; gIdx++) {
       const group = data.groups[gIdx];
       const rowPhotoList = group.rows.map(r => (r.photoUrl ? photoMap.get(r.photoUrl) || null : null));
@@ -813,7 +856,7 @@ export async function exportFoodWasteReportPDF(data: FoodWasteReportData) {
                 fillColor: [30, 58, 95],
                 textColor: [255, 255, 255],
                 fontStyle: 'bold',
-                fontSize: 8.5,
+                fontSize: isPortrait ? 7.5 : 8.5,
                 halign: 'center',
                 valign: 'middle',
                 cellPadding: 1.8,
@@ -845,19 +888,19 @@ export async function exportFoodWasteReportPDF(data: FoodWasteReportData) {
         ]),
         styles: {
           font: 'helvetica',
-          fontSize: 8.2,
+          fontSize: isPortrait ? 6.6 : 8.2,
           textColor: [0, 0, 0],
           lineColor: [0, 0, 0],
           lineWidth: 0.25,
-          cellPadding: 1.5,
-          minCellHeight: 15,
+          cellPadding: isPortrait ? 1 : 1.5,
+          minCellHeight: isPortrait ? 13 : 15,
           valign: 'middle',
         },
         headStyles: {
           fillColor: [220, 228, 223],
           textColor: [0, 0, 0],
           fontStyle: 'bold',
-          fontSize: 8,
+          fontSize: isPortrait ? 6.4 : 8,
           halign: 'center',
           valign: 'middle',
           lineColor: [0, 0, 0],
@@ -865,21 +908,21 @@ export async function exportFoodWasteReportPDF(data: FoodWasteReportData) {
           minCellHeight: 7,
         },
         columnStyles: {
-          0: { cellWidth: 50, halign: 'left' },
-          1: { cellWidth: 23, halign: 'center' },
-          2: { cellWidth: 18, halign: 'center' },
-          3: { cellWidth: 28, halign: 'center' },
-          4: { cellWidth: 23, halign: 'center' },
-          5: { cellWidth: 32, halign: 'center' },
-          6: { cellWidth: 25, halign: 'center' },
-          7: { cellWidth: 37, halign: 'center' },
-          8: { cellWidth: 37, halign: 'center' },
+          0: { cellWidth: cw(50), halign: 'left' },
+          1: { cellWidth: cw(23), halign: 'center' },
+          2: { cellWidth: cw(18), halign: 'center' },
+          3: { cellWidth: cw(28), halign: 'center' },
+          4: { cellWidth: cw(23), halign: 'center' },
+          5: { cellWidth: cw(32), halign: 'center' },
+          6: { cellWidth: cw(25), halign: 'center' },
+          7: { cellWidth: cw(37), halign: 'center' },
+          8: { cellWidth: cw(37), halign: 'center' },
         },
         didDrawCell: hookData => {
           if (hookData.section === 'body' && hookData.column.index === 8) {
             const imgData = rowPhotoList[hookData.row.index];
             if (imgData) {
-              const pad = 1.3;
+              const pad = 1.2;
               const availW = hookData.cell.width - pad * 2;
               const availH = hookData.cell.height - pad * 2;
               let ratio = 4 / 3;
@@ -891,7 +934,7 @@ export async function exportFoodWasteReportPDF(data: FoodWasteReportData) {
               } catch {
                 // fallback 4:3 aspect ratio
               }
-              let drawW = Math.min(availW, 20);
+              let drawW = Math.min(availW, isPortrait ? 15 : 20);
               let drawH = drawW / ratio;
               if (drawH > Math.min(availH, 13)) {
                 drawH = Math.min(availH, 13);
@@ -906,7 +949,7 @@ export async function exportFoodWasteReportPDF(data: FoodWasteReportData) {
       });
 
       cursorY = ((doc as any).lastAutoTable?.finalY || cursorY + 80) + 5;
-      if (gIdx < data.groups.length - 1 && cursorY > 155) {
+      if (gIdx < data.groups.length - 1 && cursorY > pageHeight - 55) {
         doc.addPage();
         cursorY = 16;
       }
@@ -914,7 +957,7 @@ export async function exportFoodWasteReportPDF(data: FoodWasteReportData) {
   }
 
   // KESIMPULAN & REFERENSI (ASCII <= & - untuk kompatibilitas font standar PDF)
-  if (cursorY > 145) {
+  if (cursorY > pageHeight - 60) {
     doc.addPage();
     cursorY = 18;
   }
@@ -953,36 +996,59 @@ export async function exportFoodWasteReportPDF(data: FoodWasteReportData) {
   );
   doc.setTextColor(0, 0, 0);
 
-  // TANDA TANGAN 2 KOLOM
-  let sigY = cursorY + 7;
-  if (sigY > 170) {
-    doc.addPage();
-    sigY = 20;
+  // TANDA TANGAN & KOLOM PARAF PEJABAT
+  const sigStartY = cursorY + 7;
+  if (options?.signatures && options.signatures.length > 0) {
+    drawPdfSignaturesSection(doc, options.signatures, {
+      startY: sigStartY,
+      leftMargin: left,
+      rightMargin: 12,
+      sppgId: options.sppgId || data.sppgId,
+      defaultCity: options.defaultCity,
+    });
+  } else {
+    let sigY = sigStartY;
+    if (sigY + 34 > pageHeight - 10) {
+      doc.addPage();
+      sigY = 20;
+    }
+
+    const leftColCenter = left + Math.min(70, (pageWidth - left * 2) * 0.25);
+    const rightColCenter = right - Math.min(70, (pageWidth - left * 2) * 0.25);
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.8);
+    doc.text('Membuat,', leftColCenter, sigY, { align: 'center' });
+    doc.text('Pengawas Gizi', leftColCenter, sigY + 4.2, { align: 'center' });
+
+    doc.text('Diperiksa oleh', rightColCenter, sigY, { align: 'center' });
+    doc.text(`Kepala ${data.sppgFooterName}`, rightColCenter, sigY + 4.2, { align: 'center' });
+
+    [leftColCenter, rightColCenter].forEach(cx => {
+      doc.setDrawColor(148, 163, 184);
+      doc.setLineWidth(0.25);
+      doc.rect(cx - 14, sigY + 6.5, 28, 11, 'S');
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(6);
+      doc.setTextColor(100, 116, 139);
+      doc.text('Paraf', cx - 12.5, sigY + 9.7);
+      doc.setTextColor(0, 0, 0);
+    });
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.8);
+    doc.text(data.nutritionOfficerName, leftColCenter, sigY + 21, { align: 'center' });
+    doc.text(data.headOfSppgName, rightColCenter, sigY + 21, { align: 'center' });
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+    doc.text(
+      data.headOfSppgNip ? `NIP. ${data.headOfSppgNip}` : `ID SPPG: ${data.sppgId}`,
+      rightColCenter,
+      sigY + 25.2,
+      { align: 'center' }
+    );
   }
-
-  const leftColCenter = left + 70;
-  const rightColCenter = right - 70;
-
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.8);
-  doc.text('Membuat,', leftColCenter, sigY, { align: 'center' });
-  doc.text('Pengawas Gizi', leftColCenter, sigY + 4.2, { align: 'center' });
-
-  doc.text('Diperiksa oleh', rightColCenter, sigY, { align: 'center' });
-  doc.text(`Kepala ${data.sppgFooterName}`, rightColCenter, sigY + 4.2, { align: 'center' });
-
-  doc.setFont('helvetica', 'bold');
-  doc.text(data.nutritionOfficerName, leftColCenter, sigY + 21, { align: 'center' });
-  doc.text(data.headOfSppgName, rightColCenter, sigY + 21, { align: 'center' });
-
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8);
-  doc.text(
-    data.headOfSppgNip ? `NIP. ${data.headOfSppgNip}` : `ID SPPG: ${data.sppgId}`,
-    rightColCenter,
-    sigY + 25.2,
-    { align: 'center' }
-  );
 
   doc.save('Laporan_Food_Waste_SPPG_TMG2.pdf');
 }

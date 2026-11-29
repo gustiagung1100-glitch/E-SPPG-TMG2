@@ -2,7 +2,12 @@ import React from 'react';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { BGNLogo } from './OfficialLogos';
-import { parseLocalDate } from '../../lib/exportUtils';
+import { OfficialSignatureGrid } from './OfficialSignatureGrid';
+import {
+  drawPdfSignaturesSection,
+  parseLocalDate,
+  ReportSignatureEntry,
+} from '../../lib/exportUtils';
 import {
   CookingInspectionRecord,
   DistributionDeliveryRecord,
@@ -597,7 +602,10 @@ export const FacilityRequestLetterSheet: React.FC<{
   data: FacilityRequestLetterData;
   className?: string;
   onPreviewPhoto?: (photo: { label: string; url: string; caption?: string }) => void;
-}> = ({ data, className = '', onPreviewPhoto }) => {
+  signatures?: ReportSignatureEntry[];
+  defaultCity?: string;
+  fallbackSppgId?: string;
+}> = ({ data, className = '', onPreviewPhoto, signatures, defaultCity, fallbackSppgId }) => {
   return (
     <div
       className={`bg-white text-black px-8 sm:px-14 py-8 sm:py-10 rounded-xl border border-slate-200 shadow-sm print:shadow-none print:border-none print:px-10 print:py-6 print:rounded-none font-serif leading-relaxed ${className}`}
@@ -842,21 +850,34 @@ export const FacilityRequestLetterSheet: React.FC<{
         </p>
       </div>
 
-      {/* TANDA TANGAN KEPALA SPPG */}
-      <div className="mt-8 flex justify-end text-[12px] sm:text-[13px]">
-        <div className="text-center min-w-[240px] max-w-[320px]">
-          <p>{data.placeDateLabel}</p>
-          <p className="mt-1">Hormat kami,</p>
-          <p className="font-bold">Kepala SPPG {data.sppgUnitName}</p>
-          <div className="h-16 sm:h-20" />
-          <p className="font-bold underline decoration-black underline-offset-2">
-            {data.kepalaSppgName}
-          </p>
-          {data.kepalaSppgNip && (
-            <p className="text-[11px] font-semibold mt-0.5">NIP. {data.kepalaSppgNip}</p>
-          )}
+      {/* TANDA TANGAN & KOLOM PARAF PEJABAT */}
+      {signatures && signatures.length > 0 ? (
+        <OfficialSignatureGrid
+          signatures={signatures}
+          defaultLocationDate={defaultCity || data.placeDateLabel}
+          fallbackSppgId={fallbackSppgId}
+          variant="formal"
+        />
+      ) : (
+        <div className="mt-8 flex justify-end text-[12px] sm:text-[13px]">
+          <div className="text-center min-w-[240px] max-w-[320px] flex flex-col items-center">
+            <p>{data.placeDateLabel}</p>
+            <p className="mt-1">Hormat kami,</p>
+            <p className="font-bold">Kepala SPPG {data.sppgUnitName}</p>
+            <div className="my-2.5 w-32 h-14 border border-dashed border-slate-500 print:border-black rounded p-1 flex items-start">
+              <span className="text-[8.5px] font-sans uppercase tracking-wider text-slate-500 print:text-black font-semibold">
+                Paraf
+              </span>
+            </div>
+            <p className="font-bold underline decoration-black underline-offset-2">
+              {data.kepalaSppgName}
+            </p>
+            {data.kepalaSppgNip && (
+              <p className="text-[11px] font-semibold mt-0.5">NIP. {data.kepalaSppgNip}</p>
+            )}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 };
@@ -930,15 +951,26 @@ async function loadImageAsJpegDataUrl(url: string): Promise<string | null> {
   });
 }
 
-export async function exportFacilityRequestPDF(data: FacilityRequestLetterData) {
+export async function exportFacilityRequestPDF(
+  data: FacilityRequestLetterData,
+  options?: {
+    orientation?: 'portrait' | 'landscape';
+    signatures?: ReportSignatureEntry[];
+    sppgId?: string;
+    defaultCity?: string;
+  }
+) {
+  const orientation = options?.orientation || 'portrait';
   const doc = new jsPDF({
-    orientation: 'portrait',
+    orientation,
     unit: 'mm',
     format: 'a4',
   });
 
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
   const left = 18;
-  const right = 192;
+  const right = pageWidth - 18;
   const contentWidth = right - left;
 
   const uniquePhotoUrls = Array.from(
@@ -1084,6 +1116,9 @@ export async function exportFacilityRequestPDF(data: FacilityRequestLetterData) 
   doc.text('A. Daftar Permohonan Perbaikan Fasilitas', left, y);
   y += 2;
 
+  const scale = contentWidth / 174;
+  const cw = (val: number) => Number((val * scale).toFixed(2));
+
   autoTable(doc, {
     startY: y,
     margin: { left, right: 18 },
@@ -1114,12 +1149,12 @@ export async function exportFacilityRequestPDF(data: FacilityRequestLetterData) 
       halign: 'center',
     },
     columnStyles: {
-      0: { cellWidth: 9, halign: 'center' },
-      1: { cellWidth: 34, halign: 'left' },
-      2: { cellWidth: 40, halign: 'left' },
-      3: { cellWidth: 40, halign: 'left' },
-      4: { cellWidth: 25, halign: 'center', fontStyle: 'bold' },
-      5: { cellWidth: 26, halign: 'center', valign: 'middle' },
+      0: { cellWidth: cw(9), halign: 'center' },
+      1: { cellWidth: cw(34), halign: 'left' },
+      2: { cellWidth: cw(40), halign: 'left' },
+      3: { cellWidth: cw(40), halign: 'left' },
+      4: { cellWidth: cw(25), halign: 'center', fontStyle: 'bold' },
+      5: { cellWidth: cw(26), halign: 'center', valign: 'middle' },
     },
     didParseCell: hookData => {
       if (hookData.section === 'body' && repairPhotoList[hookData.row.index]) {
@@ -1137,7 +1172,7 @@ export async function exportFacilityRequestPDF(data: FacilityRequestLetterData) 
 
   // TABEL B: PENAMBAHAN
   const additionPhotoList = data.additionRows.map(r => (r.photoUrl ? photoMap.get(r.photoUrl) || null : null));
-  if (y > 235) {
+  if (y > pageHeight - 58) {
     doc.addPage();
     y = 20;
   }
@@ -1176,12 +1211,12 @@ export async function exportFacilityRequestPDF(data: FacilityRequestLetterData) 
       halign: 'center',
     },
     columnStyles: {
-      0: { cellWidth: 9, halign: 'center' },
-      1: { cellWidth: 38, halign: 'left' },
-      2: { cellWidth: 20, halign: 'center' },
-      3: { cellWidth: 56, halign: 'left' },
-      4: { cellWidth: 25, halign: 'center', fontStyle: 'bold' },
-      5: { cellWidth: 26, halign: 'center', valign: 'middle' },
+      0: { cellWidth: cw(9), halign: 'center' },
+      1: { cellWidth: cw(38), halign: 'left' },
+      2: { cellWidth: cw(20), halign: 'center' },
+      3: { cellWidth: cw(56), halign: 'left' },
+      4: { cellWidth: cw(25), halign: 'center', fontStyle: 'bold' },
+      5: { cellWidth: cw(26), halign: 'center', valign: 'middle' },
     },
     didParseCell: hookData => {
       if (hookData.section === 'body' && additionPhotoList[hookData.row.index]) {
@@ -1209,7 +1244,7 @@ export async function exportFacilityRequestPDF(data: FacilityRequestLetterData) 
 
   closingParagraphs.forEach(p => {
     const wrapped = doc.splitTextToSize(p, contentWidth);
-    if (y + wrapped.length * 4.6 > 272) {
+    if (y + wrapped.length * 4.6 > pageHeight - 25) {
       doc.addPage();
       y = 22;
     }
@@ -1217,35 +1252,57 @@ export async function exportFacilityRequestPDF(data: FacilityRequestLetterData) 
     y += wrapped.length * 4.6 + 2.5;
   });
 
-  // BLOK TANDA TANGAN
-  y += 4;
-  if (y > 238) {
-    doc.addPage();
-    y = 24;
-  }
+  // BLOK TANDA TANGAN & KOLOM PARAF PEJABAT
+  const sigStartY = y + 4;
+  if (options?.signatures && options.signatures.length > 0) {
+    drawPdfSignaturesSection(doc, options.signatures, {
+      startY: sigStartY,
+      leftMargin: left,
+      rightMargin: 18,
+      sppgId: options.sppgId,
+      defaultCity: options.defaultCity,
+    });
+  } else {
+    y = sigStartY;
+    if (y + 44 > pageHeight - 10) {
+      doc.addPage();
+      y = 24;
+    }
 
-  const sigCenterX = right - 38;
-  doc.setFont('times', 'normal');
-  doc.text(data.placeDateLabel, sigCenterX, y, { align: 'center' });
-  y += 4.8;
-  doc.text('Hormat kami,', sigCenterX, y, { align: 'center' });
-  y += 4.8;
-  doc.setFont('times', 'bold');
-  const kepalaRoleLines = doc.splitTextToSize(`Kepala SPPG ${data.sppgUnitName}`, 74);
-  doc.text(kepalaRoleLines, sigCenterX, y, { align: 'center' });
-  y += kepalaRoleLines.length * 4.6 + 17;
-
-  doc.setFont('times', 'bold');
-  doc.text(data.kepalaSppgName, sigCenterX, y, { align: 'center' });
-  const nameWidth = doc.getTextWidth(data.kepalaSppgName);
-  doc.setLineWidth(0.3);
-  doc.line(sigCenterX - nameWidth / 2, y + 0.8, sigCenterX + nameWidth / 2, y + 0.8);
-
-  if (data.kepalaSppgNip) {
-    y += 4.8;
+    const sigCenterX = right - 38;
     doc.setFont('times', 'normal');
-    doc.setFontSize(9.5);
-    doc.text(`NIP. ${data.kepalaSppgNip}`, sigCenterX, y, { align: 'center' });
+    doc.text(data.placeDateLabel, sigCenterX, y, { align: 'center' });
+    y += 4.8;
+    doc.text('Hormat kami,', sigCenterX, y, { align: 'center' });
+    y += 4.8;
+    doc.setFont('times', 'bold');
+    const kepalaRoleLines = doc.splitTextToSize(`Kepala SPPG ${data.sppgUnitName}`, 74);
+    doc.text(kepalaRoleLines, sigCenterX, y, { align: 'center' });
+    y += kepalaRoleLines.length * 4.6 + 2;
+
+    doc.setDrawColor(148, 163, 184);
+    doc.setLineWidth(0.25);
+    doc.rect(sigCenterX - 15, y, 30, 12, 'S');
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(6);
+    doc.setTextColor(100, 116, 139);
+    doc.text('Paraf', sigCenterX - 13.5, y + 3.2);
+    doc.setTextColor(0, 0, 0);
+
+    y += 16.5;
+    doc.setFont('times', 'bold');
+    doc.setFontSize(10.5);
+    doc.text(data.kepalaSppgName, sigCenterX, y, { align: 'center' });
+    const nameWidth = doc.getTextWidth(data.kepalaSppgName);
+    doc.setLineWidth(0.3);
+    doc.line(sigCenterX - nameWidth / 2, y + 0.8, sigCenterX + nameWidth / 2, y + 0.8);
+
+    if (data.kepalaSppgNip) {
+      y += 4.8;
+      doc.setFont('times', 'normal');
+      doc.setFontSize(9.5);
+      doc.text(`NIP. ${data.kepalaSppgNip}`, sigCenterX, y, { align: 'center' });
+    }
   }
 
   const safeNum = data.letterNumber.replace(/[^a-zA-Z0-9_-]/g, '_');

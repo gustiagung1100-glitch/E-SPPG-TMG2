@@ -2,6 +2,7 @@ import React from 'react';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { BGNLogo } from './OfficialLogos';
+import { OfficialSignatureGrid } from './OfficialSignatureGrid';
 import {
   FACILITY_TEMP_UNITS,
   FacilityTempUnitConfig,
@@ -10,7 +11,11 @@ import {
   getFacilityTimeValue,
   getFacilityPhotoUrl,
 } from './FacilityTempUploadSection';
-import { parseLocalDate } from '../../lib/exportUtils';
+import {
+  drawPdfSignaturesSection,
+  parseLocalDate,
+  ReportSignatureEntry,
+} from '../../lib/exportUtils';
 import {
   PreparationInspectionRecord,
   CookingInspectionRecord,
@@ -233,12 +238,18 @@ interface RoomTempChecklistSheetProps {
   data: RoomTempChecklistData;
   onPreviewPhoto?: (info: { label: string; url: string; caption?: string }) => void;
   className?: string;
+  signatures?: ReportSignatureEntry[];
+  defaultCity?: string;
+  fallbackSppgId?: string;
 }
 
 export const RoomTempChecklistSheet: React.FC<RoomTempChecklistSheetProps> = ({
   data,
   onPreviewPhoto,
   className = '',
+  signatures,
+  defaultCity,
+  fallbackSppgId,
 }) => {
   const renderShiftPhotoCell = (
     shiftLabel: string,
@@ -454,6 +465,15 @@ export const RoomTempChecklistSheet: React.FC<RoomTempChecklistSheetProps> = ({
           </tbody>
         </table>
       </div>
+
+      {signatures && signatures.length > 0 && (
+        <OfficialSignatureGrid
+          signatures={signatures}
+          defaultLocationDate={defaultCity}
+          fallbackSppgId={fallbackSppgId}
+          variant="formal"
+        />
+      )}
     </div>
   );
 };
@@ -527,18 +547,28 @@ async function loadLogoPngDataUrl(url: string): Promise<string | null> {
   });
 }
 
+interface RoomTempPdfOptions {
+  orientation?: 'portrait' | 'landscape';
+  signatures?: ReportSignatureEntry[];
+  sppgId?: string;
+  defaultCity?: string;
+}
+
 function renderRoomTempSheetToPdfDoc(
   doc: jsPDF,
   data: RoomTempChecklistData,
   logoDataUrl: string | null,
-  photoMap: Map<string, string | null>
+  photoMap: Map<string, string | null>,
+  options?: RoomTempPdfOptions
 ) {
-  const left = 10;
-  const right = 287;
-  const centerX = 148.5;
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const isPortrait = pageWidth < 250;
+  const left = isPortrait ? 8 : 10;
+  const right = pageWidth - left;
+  const centerX = pageWidth / 2;
 
   // KOP SURAT BGN
-  const logoX = left + 26;
+  const logoX = isPortrait ? left + 4 : left + 26;
   if (logoDataUrl) {
     doc.addImage(logoDataUrl, 'PNG', logoX, 10, 17, 17);
   }
@@ -605,9 +635,12 @@ function renderRoomTempSheetToPdfDoc(
     r.shift3.photoUrl ? '' : '-',
   ]);
 
+  const scale = (pageWidth - left * 2) / 263;
+  const cw = (val: number) => Number((val * scale).toFixed(2));
+
   autoTable(doc, {
     startY: 42.5,
-    margin: { left, right: 10 },
+    margin: { left, right: left },
     theme: 'grid',
     head: [
       [
@@ -648,50 +681,50 @@ function renderRoomTempSheetToPdfDoc(
     body,
     styles: {
       font: 'times',
-      fontSize: 7.5,
+      fontSize: isPortrait ? 5.2 : 7.5,
       textColor: [0, 0, 0],
       lineColor: [0, 0, 0],
       lineWidth: 0.2,
-      cellPadding: 1.2,
+      cellPadding: isPortrait ? 0.6 : 1.2,
       valign: 'middle',
       halign: 'center',
-      minCellHeight: 22,
+      minCellHeight: isPortrait ? 14 : 22,
     },
     headStyles: {
       fillColor: [255, 255, 255],
       textColor: [0, 0, 0],
       fontStyle: 'bold',
-      fontSize: 6.8,
+      fontSize: isPortrait ? 4.8 : 6.8,
       minCellHeight: 5,
     },
     columnStyles: {
-      0: { cellWidth: 18, fontStyle: 'bold' },
-      1: { cellWidth: 13 },
-      2: { cellWidth: 11 },
-      3: { cellWidth: 10 },
-      4: { cellWidth: 11 },
-      5: { cellWidth: 10 },
-      6: { cellWidth: 11 },
-      7: { cellWidth: 10 },
-      8: { cellWidth: 13, fontStyle: 'bold' },
-      9: { cellWidth: 11 },
-      10: { cellWidth: 10 },
-      11: { cellWidth: 11 },
-      12: { cellWidth: 10 },
-      13: { cellWidth: 11 },
-      14: { cellWidth: 10 },
-      15: { cellWidth: 19, halign: 'left' },
-      16: { cellWidth: 24 },
-      17: { cellWidth: 24 },
-      18: { cellWidth: 24 },
+      0: { cellWidth: cw(18), fontStyle: 'bold' },
+      1: { cellWidth: cw(13) },
+      2: { cellWidth: cw(11) },
+      3: { cellWidth: cw(10) },
+      4: { cellWidth: cw(11) },
+      5: { cellWidth: cw(10) },
+      6: { cellWidth: cw(11) },
+      7: { cellWidth: cw(10) },
+      8: { cellWidth: cw(13), fontStyle: 'bold' },
+      9: { cellWidth: cw(11) },
+      10: { cellWidth: cw(10) },
+      11: { cellWidth: cw(11) },
+      12: { cellWidth: cw(10) },
+      13: { cellWidth: cw(11) },
+      14: { cellWidth: cw(10) },
+      15: { cellWidth: cw(19), halign: 'left' },
+      16: { cellWidth: cw(24) },
+      17: { cellWidth: cw(24) },
+      18: { cellWidth: cw(24) },
     },
     didDrawCell: cellData => {
       if (cellData.section === 'body' && cellData.column.index >= 16) {
         const photoUrl = cellPhotoUrlMap.get(`${cellData.row.index}:${cellData.column.index}`);
         if (photoUrl) {
-          const pad = 1.0;
-          const imgW = Math.min(18, cellData.cell.width - pad * 2);
-          const imgH = Math.min(20, cellData.cell.height - pad * 2);
+          const pad = 0.8;
+          const imgW = Math.min(isPortrait ? 12 : 18, cellData.cell.width - pad * 2);
+          const imgH = Math.min(isPortrait ? 12 : 20, cellData.cell.height - pad * 2);
           const drawX = cellData.cell.x + (cellData.cell.width - imgW) / 2;
           const drawY = cellData.cell.y + (cellData.cell.height - imgH) / 2;
           try {
@@ -703,11 +736,26 @@ function renderRoomTempSheetToPdfDoc(
       }
     },
   });
+
+  if (options?.signatures && options.signatures.length > 0) {
+    const finalY = ((doc as any).lastAutoTable?.finalY || 120) + 6;
+    drawPdfSignaturesSection(doc, options.signatures, {
+      startY: finalY,
+      leftMargin: left,
+      rightMargin: left,
+      sppgId: options.sppgId,
+      defaultCity: options.defaultCity,
+    });
+  }
 }
 
-export async function exportRoomTempChecklistPDF(data: RoomTempChecklistData) {
+export async function exportRoomTempChecklistPDF(
+  data: RoomTempChecklistData,
+  options?: RoomTempPdfOptions
+) {
+  const orientation = options?.orientation || 'landscape';
   const doc = new jsPDF({
-    orientation: 'landscape',
+    orientation,
     unit: 'mm',
     format: 'a4',
   });
@@ -731,21 +779,25 @@ export async function exportRoomTempChecklistPDF(data: RoomTempChecklistData) {
     }),
   ]);
 
-  renderRoomTempSheetToPdfDoc(doc, data, logoDataUrl, photoMap);
+  renderRoomTempSheetToPdfDoc(doc, data, logoDataUrl, photoMap, options);
 
   const safeUnit = data.unit.shortLabel.replace(/[^a-zA-Z0-9]+/g, '_');
   doc.save(`Checklist_Suhu_Kelembapan_${safeUnit}_SPPG_TMG2.pdf`);
 }
 
-export async function exportBatchRoomTempChecklistPDF(datasets: RoomTempChecklistData[]) {
+export async function exportBatchRoomTempChecklistPDF(
+  datasets: RoomTempChecklistData[],
+  options?: RoomTempPdfOptions
+) {
   if (datasets.length === 0) return;
   if (datasets.length === 1) {
-    await exportRoomTempChecklistPDF(datasets[0]);
+    await exportRoomTempChecklistPDF(datasets[0], options);
     return;
   }
 
+  const orientation = options?.orientation || 'landscape';
   const doc = new jsPDF({
-    orientation: 'landscape',
+    orientation,
     unit: 'mm',
     format: 'a4',
   });
@@ -771,8 +823,8 @@ export async function exportBatchRoomTempChecklistPDF(datasets: RoomTempChecklis
   ]);
 
   datasets.forEach((ds, idx) => {
-    if (idx > 0) doc.addPage('a4', 'landscape');
-    renderRoomTempSheetToPdfDoc(doc, ds, logoDataUrl, photoMap);
+    if (idx > 0) doc.addPage('a4', orientation);
+    renderRoomTempSheetToPdfDoc(doc, ds, logoDataUrl, photoMap, options);
   });
 
   doc.save('Checklist_Suhu_Kelembapan_4_Ruangan_SPPG_TMG2.pdf');

@@ -27,6 +27,7 @@ import {
   X,
   Wrench,
   MessageCircle,
+  Camera,
 } from 'lucide-react';
 import { SPPGLogo } from '../common/OfficialLogos';
 
@@ -233,6 +234,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
           key: 'reports',
           label: 'Cetak Laporan',
           icon: <FileSpreadsheet className="w-4 h-4 shrink-0" />,
+        },
+        {
+          key: 'documentation',
+          label: 'Dokumentasi',
+          icon: <Camera className="w-4 h-4 shrink-0" />,
         },
         {
           key: 'direct_whatsapp',

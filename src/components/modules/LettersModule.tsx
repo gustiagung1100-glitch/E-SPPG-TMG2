@@ -1182,6 +1182,7 @@ Dokumen ini dibuat secara resmi melalui E-SPPG Management System.
               onExportPDF={handleExportOutgoingPDF}
               onExportExcel={handleExportOutgoingExcel}
               onPrint={triggerPrint}
+              disablePrintTemplate
               stickyFirstColumn
             />
           </div>
@@ -1266,6 +1267,7 @@ Dokumen ini dibuat secara resmi melalui E-SPPG Management System.
               onExportPDF={handleExportIncomingPDF}
               onExportExcel={handleExportIncomingExcel}
               onPrint={triggerPrint}
+              disablePrintTemplate
               stickyFirstColumn
             />
           </div>

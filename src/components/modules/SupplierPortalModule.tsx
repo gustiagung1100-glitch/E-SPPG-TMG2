@@ -4,8 +4,8 @@ import { DataTable, Column } from '../common/DataTable';
 import { EmptyState } from '../common/EmptyState';
 import { Modal } from '../common/Modal';
 import { NumericInput } from '../common/NumericInput';
-import { PrintHeader } from '../common/PrintHeader';
 import { ClassicTimeInput } from '../common/ClassicTimeInput';
+import { PrintableSection } from '../common/PrintableSection';
 import { exportTableToPDF, exportToExcel, triggerPrint, formatIndonesianDate, formatRupiah, formatNumber } from '../../lib/exportUtils';
 import { toNonNegativeNumber } from '../../lib/numberUtils';
 import {
@@ -1227,7 +1227,26 @@ export const SupplierPortalModule: React.FC = () => {
                 </button>
                 <button
                   type="button"
-                  onClick={() => triggerPrint()}
+                  onClick={() => {
+                    const selector =
+                      activeTab === 'delivered'
+                        ? '#print-supplier-delivered'
+                        : activeTab === 'history'
+                        ? '#print-supplier-history'
+                        : '#print-supplier-active-po';
+                    const title =
+                      activeTab === 'delivered'
+                        ? 'Data Bahan & Operasional Terkirim (QC & Penyesuaian)'
+                        : activeTab === 'history'
+                        ? 'Riwayat PO & Verifikasi QC Mitra Supplier'
+                        : 'Purchase Order (PO) Aktif Bahan & Operasional';
+                    triggerPrint({
+                      targetSelector: selector,
+                      title,
+                      fileName: `Cetak_Supplier_${activeTab}`,
+                      orientation: 'landscape',
+                    });
+                  }}
                   className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 transition-colors cursor-pointer"
                 >
                   <Printer className="w-3.5 h-3.5" />
@@ -1320,13 +1339,12 @@ export const SupplierPortalModule: React.FC = () => {
 
           {activeTab === 'active_po' ? (
             /* Format Kolom Daftar Purchase Order (PO) Bahan & Operasional */
-            <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-300 dark:border-slate-700 shadow-sm overflow-hidden print:shadow-none">
-              <div className="p-4 hidden print:block">
-                <PrintHeader
-                  title="PURCHASE ORDER (PO) AKTIF BAHAN & OPERASIONAL"
-                  subtitle="Data Purchase Order PLOK — Nama Bahan dan Operasional"
-                />
-              </div>
+            <PrintableSection
+              id="print-supplier-active-po"
+              title="Purchase Order (PO) Aktif Bahan & Operasional"
+              subtitle={`Data Purchase Order PLOK (${displayedPOs.length} PO • ${activePORows.length} Item)`}
+            >
+              <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-300 dark:border-slate-700 shadow-sm overflow-hidden print:shadow-none">
 
               <div className="px-4 py-2.5 bg-[#C6E0B4] dark:bg-emerald-950/70 border-b border-slate-300 dark:border-slate-700 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
@@ -1807,16 +1825,16 @@ export const SupplierPortalModule: React.FC = () => {
                   </table>
                 </div>
               )}
-            </div>
+              </div>
+            </PrintableSection>
           ) : activeTab === 'delivered' ? (
             /* Sub Menu: Data Bahan & Operasional Terkirim */
-            <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-300 dark:border-slate-700 shadow-sm overflow-hidden print:shadow-none">
-              <div className="p-4 hidden print:block">
-                <PrintHeader
-                  title="DATA BAHAN & OPERASIONAL TERKIRIM"
-                  subtitle="Rincian Penerimaan, Hasil QC, Selisih & Penyesuaian PO Mitra"
-                />
-              </div>
+            <PrintableSection
+              id="print-supplier-delivered"
+              title="Data Bahan & Operasional Terkirim"
+              subtitle={`Rincian Penerimaan, Hasil QC, Selisih & Penyesuaian PO Mitra (${deliveredRows.length} Item)`}
+            >
+              <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-300 dark:border-slate-700 shadow-sm overflow-hidden print:shadow-none">
 
               <div className="px-4 py-2.5 bg-[#C6E0B4] dark:bg-emerald-950/70 border-b border-slate-300 dark:border-slate-700 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
@@ -2196,11 +2214,13 @@ export const SupplierPortalModule: React.FC = () => {
                   </table>
                 </div>
               )}
-            </div>
+              </div>
+            </PrintableSection>
           ) : (
             /* Tab Riwayat PO Selesai & QC */
             <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
               <DataTable
+                id="print-supplier-history"
                 title="Riwayat PO & Verifikasi QC"
                 subtitle="Menampilkan riwayat Purchase Order bahan & operasional dari Purchase Order PLOK"
                 columns={poColumns as any}
@@ -2601,97 +2621,112 @@ export const SupplierPortalModule: React.FC = () => {
           maxWidth="3xl"
         >
           <div className="space-y-4">
-            <div className="p-4 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700 text-xs">
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <span className="text-slate-500">Nomor PO:</span>{' '}
-                  <span className="font-mono font-bold text-slate-900 dark:text-white">{selectedPO.poNumber}</span>
-                </div>
-                <div>
-                  <span className="text-slate-500">Tanggal Terbit:</span>{' '}
-                  <span className="font-bold text-slate-900 dark:text-white">{formatIndonesianDate(selectedPO.date)}</span>
-                </div>
-                <div>
-                  <span className="text-slate-500">Kategori PO:</span>{' '}
-                  <span className="font-bold text-slate-900 dark:text-white">{selectedPO.poCategory || 'Bahan Pangan & Operasional'}</span>
-                </div>
-                <div>
-                  <span className="text-slate-500">Target Kirim (H-1):</span>{' '}
-                  <span className="font-bold text-slate-900 dark:text-white">{formatIndonesianDate(selectedPO.deliveryDate)}</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Items Table */}
-            <div>
-              <div className="font-semibold text-xs text-slate-700 dark:text-slate-300 mb-2">
-                Daftar Nama Bahan &amp; Operasional (Purchase Order PLOK):
-              </div>
-              <table className="w-full text-xs text-left border border-slate-200 dark:border-slate-700 rounded-lg overflow-hidden">
-                <thead className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
-                  <tr>
-                    <th className="p-2.5">Nama Bahan dan Operasional</th>
-                    <th className="p-2.5 text-right">Kuantitas</th>
-                    <th className="p-2.5 text-right">Harga Satuan</th>
-                    <th className="p-2.5 text-center">Status Item</th>
-                    <th className="p-2.5 text-center">Status QC</th>
-                    <th className="p-2.5 text-right">Subtotal</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-                  {sortPOItemsBahanThenOperasional(selectedPO.items || [], selectedPO, rabItems).map((it, idx) => {
-                    const stDelivery = resolvePOItemSupplierDeliveryStatus(it, selectedPO);
-                    const qcItem = resolvePOItemQCInfo(it, selectedPO, qualityControlRecords);
-                    const isFocused =
-                      selectedPOItem &&
-                      selectedPOItem.itemName === it.itemName &&
-                      selectedPOItem.itemId === it.itemId;
-                    return (
-                      <tr key={idx} className={isFocused ? 'bg-blue-50/60 dark:bg-blue-950/30' : ''}>
-                        <td className="p-2.5 font-bold text-slate-900 dark:text-white">{it.itemName}</td>
-                        <td className="p-2.5 text-right font-mono">{formatNumber(it.quantity)} {it.unit}</td>
-                        <td className="p-2.5 text-right font-mono">{formatRupiah(it.unitPrice)}</td>
-                        <td className="p-2.5 text-center text-[10px] font-semibold">{stDelivery}</td>
-                        <td className="p-2.5 text-center text-[10px] font-semibold">{qcItem.qcStatus}</td>
-                        <td className="p-2.5 text-right font-mono font-bold text-blue-900 dark:text-sky-400">{formatRupiah(it.subtotal)}</td>
-                      </tr>
-                    );
-                  })}
-                  <tr className="bg-slate-50 dark:bg-slate-800/80 font-bold">
-                    <td colSpan={5} className="p-2.5 text-right uppercase">Total PO:</td>
-                    <td className="p-2.5 text-right font-mono text-sm text-blue-900 dark:text-sky-300">{formatRupiah(selectedPO.totalAmount)}</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-
-            {/* Uploaded Documents List */}
-            {selectedPO.supplierDocuments && selectedPO.supplierDocuments.length > 0 && (
-              <div className="p-3 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-slate-200 dark:border-slate-700 text-xs">
-                <div className="font-bold text-slate-800 dark:text-slate-200 mb-2 flex items-center gap-1.5">
-                  <FileCheck className="w-4 h-4 text-emerald-600" />
-                  Dokumen Pendukung yang Telah Dilampirkan:
-                </div>
-                <div className="space-y-1.5">
-                  {selectedPO.supplierDocuments.map(doc => (
-                    <div key={doc.id} className="flex items-center justify-between p-2 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
-                      <div className="flex items-center gap-2">
-                        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-100 text-indigo-800 dark:bg-indigo-900 dark:text-indigo-300">
-                          {doc.type}
-                        </span>
-                        <span className="font-medium text-slate-800 dark:text-slate-200">{doc.fileName}</span>
-                      </div>
-                      <span className="text-[10px] text-slate-400">Diunggah: {doc.uploadedAt}</span>
+            <PrintableSection
+              id="print-supplier-modal-po"
+              title={`Rincian Purchase Order: ${selectedPO.poNumber}`}
+              subtitle={`Supplier: ${selectedPO.supplierName || supplierInfo.name} • Target Kirim: ${formatIndonesianDate(selectedPO.deliveryDate)}`}
+              docNumber={selectedPO.poNumber}
+            >
+              <div className="space-y-4">
+                <div className="p-4 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700 text-xs">
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <span className="text-slate-500">Nomor PO:</span>{' '}
+                      <span className="font-mono font-bold text-slate-900 dark:text-white">{selectedPO.poNumber}</span>
                     </div>
-                  ))}
+                    <div>
+                      <span className="text-slate-500">Tanggal Terbit:</span>{' '}
+                      <span className="font-bold text-slate-900 dark:text-white">{formatIndonesianDate(selectedPO.date)}</span>
+                    </div>
+                    <div>
+                      <span className="text-slate-500">Kategori PO:</span>{' '}
+                      <span className="font-bold text-slate-900 dark:text-white">{selectedPO.poCategory || 'Bahan Pangan & Operasional'}</span>
+                    </div>
+                    <div>
+                      <span className="text-slate-500">Target Kirim (H-1):</span>{' '}
+                      <span className="font-bold text-slate-900 dark:text-white">{formatIndonesianDate(selectedPO.deliveryDate)}</span>
+                    </div>
+                  </div>
                 </div>
-              </div>
-            )}
 
-            <div className="pt-2 flex justify-between items-center">
+                {/* Items Table */}
+                <div>
+                  <div className="font-semibold text-xs text-slate-700 dark:text-slate-300 mb-2">
+                    Daftar Nama Bahan &amp; Operasional (Purchase Order PLOK):
+                  </div>
+                  <table className="w-full text-xs text-left border border-slate-200 dark:border-slate-700 rounded-lg overflow-hidden">
+                    <thead className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                      <tr>
+                        <th className="p-2.5">Nama Bahan dan Operasional</th>
+                        <th className="p-2.5 text-right">Kuantitas</th>
+                        <th className="p-2.5 text-right">Harga Satuan</th>
+                        <th className="p-2.5 text-center">Status Item</th>
+                        <th className="p-2.5 text-center">Status QC</th>
+                        <th className="p-2.5 text-right">Subtotal</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                      {sortPOItemsBahanThenOperasional(selectedPO.items || [], selectedPO, rabItems).map((it, idx) => {
+                        const stDelivery = resolvePOItemSupplierDeliveryStatus(it, selectedPO);
+                        const qcItem = resolvePOItemQCInfo(it, selectedPO, qualityControlRecords);
+                        const isFocused =
+                          selectedPOItem &&
+                          selectedPOItem.itemName === it.itemName &&
+                          selectedPOItem.itemId === it.itemId;
+                        return (
+                          <tr key={idx} className={isFocused ? 'bg-blue-50/60 dark:bg-blue-950/30' : ''}>
+                            <td className="p-2.5 font-bold text-slate-900 dark:text-white">{it.itemName}</td>
+                            <td className="p-2.5 text-right font-mono">{formatNumber(it.quantity)} {it.unit}</td>
+                            <td className="p-2.5 text-right font-mono">{formatRupiah(it.unitPrice)}</td>
+                            <td className="p-2.5 text-center text-[10px] font-semibold">{stDelivery}</td>
+                            <td className="p-2.5 text-center text-[10px] font-semibold">{qcItem.qcStatus}</td>
+                            <td className="p-2.5 text-right font-mono font-bold text-blue-900 dark:text-sky-400">{formatRupiah(it.subtotal)}</td>
+                          </tr>
+                        );
+                      })}
+                      <tr className="bg-slate-50 dark:bg-slate-800/80 font-bold">
+                        <td colSpan={5} className="p-2.5 text-right uppercase">Total PO:</td>
+                        <td className="p-2.5 text-right font-mono text-sm text-blue-900 dark:text-sky-300">{formatRupiah(selectedPO.totalAmount)}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Uploaded Documents List */}
+                {selectedPO.supplierDocuments && selectedPO.supplierDocuments.length > 0 && (
+                  <div className="p-3 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-slate-200 dark:border-slate-700 text-xs">
+                    <div className="font-bold text-slate-800 dark:text-slate-200 mb-2 flex items-center gap-1.5">
+                      <FileCheck className="w-4 h-4 text-emerald-600" />
+                      Dokumen Pendukung yang Telah Dilampirkan:
+                    </div>
+                    <div className="space-y-1.5">
+                      {selectedPO.supplierDocuments.map(doc => (
+                        <div key={doc.id} className="flex items-center justify-between p-2 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                          <div className="flex items-center gap-2">
+                            <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-100 text-indigo-800 dark:bg-indigo-900 dark:text-indigo-300">
+                              {doc.type}
+                            </span>
+                            <span className="font-medium text-slate-800 dark:text-slate-200">{doc.fileName}</span>
+                          </div>
+                          <span className="text-[10px] text-slate-400">Diunggah: {doc.uploadedAt}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </PrintableSection>
+
+            <div className="pt-2 flex justify-between items-center print:hidden">
               <button
                 type="button"
-                onClick={() => triggerPrint()}
+                onClick={() =>
+                  triggerPrint({
+                    targetSelector: '#print-supplier-modal-po',
+                    title: `Rincian Purchase Order: ${selectedPO.poNumber}`,
+                    fileName: `Cetak_PO_${selectedPO.poNumber}`,
+                  })
+                }
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300"
               >
                 <Printer className="w-3.5 h-3.5" />

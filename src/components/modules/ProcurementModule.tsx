@@ -5,6 +5,7 @@ import { EmptyState } from '../common/EmptyState';
 import { Modal } from '../common/Modal';
 import { ConfirmDialog } from '../common/ConfirmDialog';
 import { PrintHeader } from '../common/PrintHeader';
+import { PrintableSection } from '../common/PrintableSection';
 import { NumericInput } from '../common/NumericInput';
 import { toFiniteNumber, toNonNegativeNumber } from '../../lib/numberUtils';
 import {
@@ -627,6 +628,19 @@ export const ProcurementModule: React.FC = () => {
 
   // Active Sub-Module Tab
   const [activeTab, setActiveTab] = useState<SubModuleTab>('rab');
+
+  React.useEffect(() => {
+    const labels: Record<SubModuleTab, string> = {
+      rab: 'A. Rencana Anggaran Belanja (RAB)',
+      purchase_order: 'B. Purchase Order (PO)',
+      quality_control: 'C. Quality Control (QC)',
+    };
+    window.dispatchEvent(
+      new CustomEvent('sppg-subtab-change', {
+        detail: { module: 'procurement', title: labels[activeTab] },
+      })
+    );
+  }, [activeTab]);
 
   // --- STATE SUBMODUL A: RAB (Synced with Global Store) ---
   const rabList = rabItems;
@@ -3019,93 +3033,163 @@ export const ProcurementModule: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      {/* Compact Banner Header */}
-      <div className="bg-white dark:bg-slate-900 px-5 py-4 rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-[#1E3A8A] text-white flex items-center justify-center shadow-sm shrink-0">
-            <ShoppingCart className="w-5 h-5 text-sky-300" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="text-[10px] font-black px-2 py-0.5 rounded bg-blue-50 text-[#1E3A8A] dark:bg-sky-950 dark:text-sky-300 font-mono tracking-wider">
-                TUGAS PLOK
-              </span>
-              <span className="text-xs text-slate-600 dark:text-slate-400 font-semibold">• Operasional MBG BGN</span>
+      {/* Integrated Header & 2-Row Glassmorphism Navigation Container */}
+      <div className="relative overflow-hidden rounded-[20px] bg-gradient-to-br from-[#0F1E4A] via-[#172C6B] to-[#1E3A8A] text-white border border-blue-800/70 shadow-lg p-4 sm:p-5 space-y-4">
+        {/* Baris 1: Identitas Modul & Tombol Aksi Utama */}
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3.5">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="w-11 h-11 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15 text-white flex items-center justify-center shadow-sm shrink-0">
+              <ShoppingCart className="w-5 h-5 text-[#2DD4BF]" />
             </div>
-            <h2 className="text-lg sm:text-xl font-extrabold text-slate-900 dark:text-white mt-0.5">
-              Tugas PLOK
-            </h2>
-            <p className="text-xs text-slate-600 dark:text-slate-400">
-              Sistem Terintegrasi: Rencana Anggaran Belanja (RAB), Purchase Order (PO) & Quality Control (QC)
-            </p>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-blue-200/90">
+                <span className="font-bold tracking-wider text-[#2DD4BF]">TUGAS PLOK</span>
+                <span aria-hidden="true">·</span>
+                <span>Operasional MBG BGN</span>
+              </div>
+              <h2 className="text-lg sm:text-xl font-extrabold text-white tracking-tight mt-0.5 truncate">
+                Tugas PLOK
+              </h2>
+              <p className="text-xs text-blue-100/80 truncate">
+                Sistem Terintegrasi: Rencana Anggaran Belanja (RAB), Purchase Order (PO) &amp; Quality Control (QC)
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {activeTab === 'rab' && (
+              <DynamicFormEditToggleBar
+                formId="procurement_rab_form"
+                isEditing={isEditingRabSchema}
+                onToggleEdit={() => setIsEditingRabSchema(v => !v)}
+              />
+            )}
+            {activeTab === 'rab' && hasPermission('procurement', 'create') && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => syncAllMenuNeedsToRAB(filterRABDate)}
+                  className="min-h-[38px] inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#0D9488] hover:bg-teal-600 text-white rounded-xl text-xs font-bold shadow-sm transition-all duration-200 whitespace-nowrap shrink-0 cursor-pointer"
+                  title="Ambil & sinkronkan kebutuhan bahan harian otomatis dari Perencanaan Menu (PLOG) ke RAB Bahan Pangan"
+                >
+                  <RefreshCw className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    {filterRABDate !== 'ALL'
+                      ? `Sinkron Harian (${formatIndonesianDate(filterRABDate)})`
+                      : `Sinkron Menu PLOG (${menuPlannedNeeds.aggregated.length})`}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => syncCriticalInventoryToRAB()}
+                  className="min-h-[38px] inline-flex items-center gap-1.5 px-3.5 py-2 bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/40 backdrop-blur-md rounded-xl text-xs font-bold shadow-sm transition-all duration-200 whitespace-nowrap shrink-0 cursor-pointer"
+                  title="Buat pengajuan RAB otomatis dari bahan Gudang yang berada di bawah stok minimum"
+                >
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                  <span>Stok Kritis ({criticalInventoryCount})</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleOpenCreateRAB}
+                  className="min-h-[38px] inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#2563EB] hover:bg-blue-500 text-white border border-blue-400/40 rounded-xl text-xs font-bold shadow-sm transition-all duration-200 whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <Plus className="w-4 h-4 shrink-0" />
+                  <span>Buat RAB Baru</span>
+                </button>
+              </>
+            )}
+
+            {activeTab === 'purchase_order' && hasPermission('procurement', 'create') && (
+              <button
+                type="button"
+                onClick={handleOpenCreatePO}
+                className="min-h-[38px] inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#2563EB] hover:bg-blue-500 text-white border border-blue-400/40 rounded-xl text-xs font-bold shadow-sm transition-all duration-200 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Plus className="w-4 h-4 shrink-0" />
+                <span>Terbitkan PO (Dari RAB)</span>
+              </button>
+            )}
+
+            {activeTab === 'quality_control' && (
+              <button
+                type="button"
+                onClick={handleOpenDirectQCModal}
+                className="min-h-[38px] inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#0D9488] hover:bg-teal-600 text-white rounded-xl text-xs font-bold shadow-sm transition-all duration-200 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Plus className="w-4 h-4 shrink-0" />
+                <span>Input QC dari Purchase Order</span>
+              </button>
+            )}
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {activeTab === 'rab' && (
-            <DynamicFormEditToggleBar
-              formId="procurement_rab_form"
-              isEditing={isEditingRabSchema}
-              onToggleEdit={() => setIsEditingRabSchema(v => !v)}
-            />
-          )}
-          {activeTab === 'rab' && hasPermission('procurement', 'create') && (
-            <>
-              <button
-                type="button"
-                onClick={() => syncAllMenuNeedsToRAB(filterRABDate)}
-                className="inline-flex items-center gap-1.5 px-3 py-2 bg-teal-50 hover:bg-teal-100 dark:bg-teal-950/60 dark:hover:bg-teal-900/70 text-[#0D9488] dark:text-teal-300 border border-teal-200 dark:border-teal-800 rounded-xl text-xs font-bold shadow-xs transition-all duration-200 ease-in-out"
-                title="Ambil & sinkronkan kebutuhan bahan harian otomatis dari Perencanaan Menu (PLOG) ke RAB Bahan Pangan"
-              >
-                <RefreshCw className="w-3.5 h-3.5" />
-                <span>
-                  {filterRABDate !== 'ALL'
-                    ? `Sinkron Harian (${formatIndonesianDate(filterRABDate)})`
-                    : `Sinkron Menu PLOG (${menuPlannedNeeds.aggregated.length})`}
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() => syncCriticalInventoryToRAB()}
-                className="inline-flex items-center gap-1.5 px-3 py-2 bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/60 dark:hover:bg-amber-900/70 text-[#D97706] dark:text-amber-300 border border-amber-200 dark:border-amber-800 rounded-xl text-xs font-bold shadow-xs transition-all duration-200 ease-in-out"
-                title="Buat pengajuan RAB otomatis dari bahan Gudang yang berada di bawah stok minimum"
-              >
-                <AlertTriangle className="w-3.5 h-3.5" />
-                <span>Stok Kritis ({criticalInventoryCount})</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleOpenCreateRAB}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#1E3A8A] hover:bg-blue-900 dark:bg-sky-600 dark:hover:bg-sky-500 text-white rounded-xl text-xs font-bold shadow-xs transition-all duration-200 ease-in-out"
-              >
-                <Plus className="w-4 h-4" />
-                <span>Buat RAB Baru</span>
-              </button>
-            </>
-          )}
-
-          {activeTab === 'purchase_order' && hasPermission('procurement', 'create') && (
-            <button
-              type="button"
-              onClick={handleOpenCreatePO}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#1E3A8A] hover:bg-blue-900 dark:bg-sky-600 dark:hover:bg-sky-500 text-white rounded-xl text-xs font-bold shadow-xs transition-all duration-200 ease-in-out"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Terbitkan PO (Dari RAB)</span>
-            </button>
-          )}
-
-          {activeTab === 'quality_control' && (
-            <button
-              type="button"
-              onClick={handleOpenDirectQCModal}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#0D9488] hover:bg-teal-700 text-white rounded-xl text-xs font-bold shadow-xs transition-all duration-200 ease-in-out"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Input QC dari Purchase Order</span>
-            </button>
-          )}
-        </div>
+        {/* Baris 2: Segmented Glassmorphism Sub-Menu Navigation (A - C) */}
+        {hasPermission('procurement', 'view') && (
+          <nav
+            aria-label="Navigasi Submenu Tugas PLOK"
+            className="pt-3 border-t border-white/15"
+          >
+            <div className="p-1.5 rounded-2xl bg-[#0B1739]/55 backdrop-blur-md border border-white/15 flex flex-nowrap lg:flex-wrap items-center gap-1.5 overflow-x-auto no-scrollbar">
+              {[
+                {
+                  key: 'rab' as SubModuleTab,
+                  label: 'A. Rencana Anggaran Belanja (RAB)',
+                  icon: <Coins className="w-4 h-4 shrink-0" />,
+                  badge: `${rabList.length} Item`,
+                },
+                {
+                  key: 'purchase_order' as SubModuleTab,
+                  label: 'B. Purchase Order (PO)',
+                  icon: <ShoppingCart className="w-4 h-4 shrink-0" />,
+                  badge: `${purchaseOrders.length} PO`,
+                },
+                {
+                  key: 'quality_control' as SubModuleTab,
+                  label: 'C. Quality Control (QC)',
+                  icon: <PackageCheck className="w-4 h-4 shrink-0" />,
+                  badge: `${qcList.length} Record`,
+                },
+              ].map(tab => {
+                const isActive = activeTab === tab.key;
+                return (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    aria-current={isActive ? 'page' : undefined}
+                    onClick={() => setActiveTab(tab.key)}
+                    className={`relative min-h-[42px] inline-flex items-center justify-between gap-2.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer ${
+                      isActive
+                        ? 'bg-[#2563EB] text-white shadow-md shadow-blue-950/40 border border-blue-400/50'
+                        : 'bg-[#10214F]/45 text-slate-200/85 hover:bg-white/10 hover:text-white border border-white/15'
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      <span className={isActive ? 'text-[#2DD4BF]' : 'text-blue-200/80'}>
+                        {tab.icon}
+                      </span>
+                      <span>{tab.label}</span>
+                    </span>
+                    <span
+                      className={`px-2 py-0.5 rounded-lg text-[10px] font-bold tabular-nums shrink-0 ${
+                        isActive
+                          ? 'bg-white/20 text-white'
+                          : 'bg-white/10 text-blue-100/90 border border-white/10'
+                      }`}
+                    >
+                      {tab.badge}
+                    </span>
+                    {isActive && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute inset-x-3 bottom-0 h-[3px] rounded-full bg-[#2DD4BF]"
+                      />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </nav>
+        )}
       </div>
 
       {/* Pipeline Rantai Pasok Terintegrasi */}
@@ -3137,116 +3221,92 @@ export const ProcurementModule: React.FC = () => {
         </div>
       </div>
 
-      {/* KPI Cards: High-level PLOK Metrics */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 items-stretch">
-        <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-sm hover:-translate-y-0.5 hover:shadow-md transition-all duration-200 ease-out flex flex-col justify-between h-full">
-          <div className="text-[11px] text-slate-600 dark:text-slate-400 uppercase font-bold flex items-center justify-between gap-2">
-            <span>Total Anggaran RAB</span>
-            <span className="w-8 h-8 rounded-lg bg-blue-50 text-[#1E3A8A] dark:bg-sky-950/60 dark:text-sky-400 flex items-center justify-center shrink-0">
-              <Coins className="w-4 h-4" />
-            </span>
+      {/* KPI Cards: High-level PLOK Metrics (Redesigned 20px Cards) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5 items-stretch">
+        <div className="group bg-white dark:bg-slate-900 p-5 rounded-[20px] border border-blue-100/90 dark:border-slate-800 shadow-[0_8px_24px_-6px_rgba(30,58,138,0.08)] hover:shadow-[0_14px_30px_-8px_rgba(30,58,138,0.14)] hover:-translate-y-0.5 transition-all duration-200 flex flex-col justify-between h-full min-w-0">
+          <div className="min-w-0">
+            <div className="flex items-start justify-between gap-3">
+              <span className="text-xs font-bold text-slate-600 dark:text-slate-300 leading-snug">
+                Total Anggaran RAB
+              </span>
+              <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-[#1E3A8A] dark:text-sky-400 flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105">
+                <Coins className="w-5 h-5" />
+              </div>
+            </div>
+            <div
+              className="text-lg sm:text-xl xl:text-[22px] font-extrabold tracking-tight text-slate-900 dark:text-white font-mono tabular-nums mt-3 leading-tight break-words"
+              title={formatRupiah(rabSummary.totalAll)}
+            >
+              {formatRupiah(rabSummary.totalAll)}
+            </div>
           </div>
-          <div className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white font-mono tabular-nums mt-2">
-            {formatRupiah(rabSummary.totalAll)}
-          </div>
-          <div className="text-[11px] text-slate-600 dark:text-slate-400 mt-1">
+          <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mt-3.5 pt-3 border-t border-slate-100 dark:border-slate-800 break-words">
             Pangan: {formatRupiah(rabSummary.totalPangan)} • Ops: {formatRupiah(rabSummary.totalOperasional)}
           </div>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-sm hover:-translate-y-0.5 hover:shadow-md transition-all duration-200 ease-out flex flex-col justify-between h-full">
-          <div className="text-[11px] text-slate-600 dark:text-slate-400 uppercase font-bold flex items-center justify-between gap-2">
-            <span>RAB Telah Disetujui</span>
-            <span className="w-8 h-8 rounded-lg bg-teal-50 text-[#0D9488] dark:bg-teal-950/60 dark:text-teal-400 flex items-center justify-center shrink-0">
-              <ShieldCheck className="w-4 h-4" />
-            </span>
+        <div className="group bg-gradient-to-br from-white to-sky-50/70 dark:from-slate-900 dark:to-slate-900 p-5 rounded-[20px] border border-sky-100/90 dark:border-slate-800 shadow-[0_8px_24px_-6px_rgba(13,148,136,0.08)] hover:shadow-[0_14px_30px_-8px_rgba(13,148,136,0.15)] hover:-translate-y-0.5 transition-all duration-200 flex flex-col justify-between h-full min-w-0">
+          <div className="min-w-0">
+            <div className="flex items-start justify-between gap-3">
+              <span className="text-xs font-bold text-slate-600 dark:text-slate-300 leading-snug">
+                RAB Telah Disetujui
+              </span>
+              <div className="w-10 h-10 rounded-xl bg-teal-50 dark:bg-teal-950/60 text-[#0D9488] dark:text-teal-400 flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105">
+                <ShieldCheck className="w-5 h-5" />
+              </div>
+            </div>
+            <div
+              className="text-lg sm:text-xl xl:text-[22px] font-extrabold tracking-tight text-[#0D9488] dark:text-teal-300 font-mono tabular-nums mt-3 leading-tight break-words"
+              title={formatRupiah(rabSummary.totalApproved)}
+            >
+              {formatRupiah(rabSummary.totalApproved)}
+            </div>
           </div>
-          <div className="text-2xl font-bold tracking-tight text-[#0D9488] font-mono tabular-nums mt-2">
-            {formatRupiah(rabSummary.totalApproved)}
-          </div>
-          <div className="text-[11px] text-[#0D9488] font-semibold mt-1">
+          <div className="text-[11px] font-bold text-[#0D9488] dark:text-teal-400 mt-3.5 pt-3 border-t border-slate-100 dark:border-slate-800">
             Otorisasi Sah Kepala SPPG
           </div>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-sm hover:-translate-y-0.5 hover:shadow-md transition-all duration-200 ease-out flex flex-col justify-between h-full">
-          <div className="text-[11px] text-slate-600 dark:text-slate-400 uppercase font-bold flex items-center justify-between gap-2">
-            <span>PO Terbit & Teralokasi</span>
-            <span className="w-8 h-8 rounded-lg bg-blue-50 text-[#1E3A8A] dark:bg-sky-950/60 dark:text-sky-400 flex items-center justify-center shrink-0">
-              <ShoppingCart className="w-4 h-4" />
-            </span>
+        <div className="group bg-gradient-to-br from-white to-blue-50/70 dark:from-slate-900 dark:to-slate-900 p-5 rounded-[20px] border border-blue-100/90 dark:border-slate-800 shadow-[0_8px_24px_-6px_rgba(30,58,138,0.08)] hover:shadow-[0_14px_30px_-8px_rgba(30,58,138,0.14)] hover:-translate-y-0.5 transition-all duration-200 flex flex-col justify-between h-full min-w-0">
+          <div className="min-w-0">
+            <div className="flex items-start justify-between gap-3">
+              <span className="text-xs font-bold text-slate-600 dark:text-slate-300 leading-snug">
+                PO Terbit &amp; Teralokasi
+              </span>
+              <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-[#1E3A8A] dark:text-sky-400 flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105">
+                <ShoppingCart className="w-5 h-5" />
+              </div>
+            </div>
+            <div
+              className="text-lg sm:text-xl xl:text-[22px] font-extrabold tracking-tight text-[#1E3A8A] dark:text-sky-300 font-mono tabular-nums mt-3 leading-tight break-words"
+              title={formatRupiah(rabSummary.totalPOAmountCreated)}
+            >
+              {formatRupiah(rabSummary.totalPOAmountCreated)}
+            </div>
           </div>
-          <div className="text-2xl font-bold tracking-tight text-[#1E3A8A] dark:text-sky-400 font-mono tabular-nums mt-2">
-            {formatRupiah(rabSummary.totalPOAmountCreated)}
-          </div>
-          <div className="text-[11px] text-slate-600 dark:text-slate-400 mt-1">
+          <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mt-3.5 pt-3 border-t border-slate-100 dark:border-slate-800 break-words">
             Sisa Pagu RAB: {formatRupiah(rabSummary.remainingBudget)}
           </div>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-sm hover:-translate-y-0.5 hover:shadow-md transition-all duration-200 ease-out flex flex-col justify-between h-full">
-          <div className="text-[11px] text-slate-600 dark:text-slate-400 uppercase font-bold flex items-center justify-between gap-2">
-            <span>Inspeksi QC Masuk Gudang</span>
-            <span className="w-8 h-8 rounded-lg bg-teal-50 text-[#0D9488] dark:bg-teal-950/60 dark:text-teal-400 flex items-center justify-center shrink-0">
-              <PackageCheck className="w-4 h-4" />
-            </span>
+        <div className="group bg-white dark:bg-slate-900 p-5 rounded-[20px] border border-blue-100/90 dark:border-slate-800 shadow-[0_8px_24px_-6px_rgba(13,148,136,0.08)] hover:shadow-[0_14px_30px_-8px_rgba(13,148,136,0.15)] hover:-translate-y-0.5 transition-all duration-200 flex flex-col justify-between h-full min-w-0">
+          <div className="min-w-0">
+            <div className="flex items-start justify-between gap-3">
+              <span className="text-xs font-bold text-slate-600 dark:text-slate-300 leading-snug">
+                Inspeksi QC Masuk Gudang
+              </span>
+              <div className="w-10 h-10 rounded-xl bg-teal-50 dark:bg-teal-950/60 text-[#0D9488] dark:text-teal-400 flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105">
+                <PackageCheck className="w-5 h-5" />
+              </div>
+            </div>
+            <div className="text-xl sm:text-2xl xl:text-[24px] font-extrabold tracking-tight text-[#1E3A8A] dark:text-sky-300 font-mono tabular-nums mt-3 leading-tight break-words">
+              {qcList.length}{' '}
+              <span className="text-sm font-sans font-bold text-slate-500 dark:text-slate-400">Batch QC</span>
+            </div>
           </div>
-          <div className="text-2xl font-bold tracking-tight text-[#1E3A8A] dark:text-sky-400 font-mono tabular-nums mt-2">
-            {qcList.length} Batch QC
-          </div>
-          <div className="text-[11px] text-[#0D9488] font-semibold mt-1">
+          <div className="text-[11px] font-bold text-[#0D9488] dark:text-teal-400 mt-3.5 pt-3 border-t border-slate-100 dark:border-slate-800">
             Stok Terverifikasi Higienis
           </div>
-        </div>
-      </div>
-
-      {/* 3 Main PLOK Responsive Pill Tabs */}
-      <div className="bg-white dark:bg-slate-900 p-1.5 rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-sm">
-        <div className="flex flex-nowrap sm:flex-wrap items-center gap-1.5 overflow-x-auto no-scrollbar text-xs font-semibold">
-          {[
-            {
-              key: 'rab' as SubModuleTab,
-              label: 'A. Rencana Anggaran Belanja (RAB)',
-              icon: <Coins className="w-4 h-4 shrink-0" />,
-              badge: `${rabList.length} Item`,
-            },
-            {
-              key: 'purchase_order' as SubModuleTab,
-              label: 'B. Purchase Order (PO)',
-              icon: <ShoppingCart className="w-4 h-4 shrink-0" />,
-              badge: `${purchaseOrders.length} PO`,
-            },
-            {
-              key: 'quality_control' as SubModuleTab,
-              label: 'C. Quality Control (QC)',
-              icon: <PackageCheck className="w-4 h-4 shrink-0" />,
-              badge: `${qcList.length} Record`,
-            },
-          ].map(tab => {
-            const isActive = activeTab === tab.key;
-            return (
-              <button
-                key={tab.key}
-                type="button"
-                onClick={() => setActiveTab(tab.key)}
-                className={`min-h-[38px] inline-flex items-center gap-2 px-4 py-2 rounded-lg transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer ${
-                  isActive
-                    ? 'bg-[#1E3A8A] text-white shadow-sm dark:bg-sky-600'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-300 dark:hover:text-white dark:hover:bg-slate-800'
-                }`}
-              >
-                {tab.icon}
-                <span>{tab.label}</span>
-                <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums ${
-                  isActive
-                    ? 'bg-white/20 text-white'
-                    : 'bg-blue-50 text-[#1E3A8A] border border-blue-200/80 dark:bg-blue-900/50 dark:text-blue-300 dark:border-blue-800'
-                }`}>
-                  {tab.badge}
-                </span>
-              </button>
-            );
-          })}
         </div>
       </div>
 
@@ -3311,7 +3371,16 @@ export const ProcurementModule: React.FC = () => {
                   <span>Excel</span>
                 </button>
                 <button
-                  onClick={triggerPrint}
+                  onClick={() =>
+                    triggerPrint({
+                      targetSelector: '#print-procurement-rab',
+                      title: `Rincian Daftar Rencana Anggaran Belanja (RAB)${
+                        filterRABDate !== 'ALL' ? ` — ${formatIndonesianDate(filterRABDate)}` : ''
+                      }`,
+                      fileName: 'Cetak_RAB_SPPG',
+                      orientation: 'landscape',
+                    })
+                  }
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-lg text-xs font-bold transition"
                 >
                   <Printer className="w-3.5 h-3.5" />
@@ -3482,7 +3551,18 @@ export const ProcurementModule: React.FC = () => {
               />
             </div>
           ) : (
-            <div className="space-y-6">
+            <PrintableSection
+              id="print-procurement-rab"
+              title={`Rincian Daftar Rencana Anggaran Belanja (RAB) — ${
+                filterRABCategory === 'ALL' ? 'Bahan Pangan & Operasional' : filterRABCategory
+              }`}
+              subtitle={
+                filterRABDate !== 'ALL'
+                  ? `Tanggal: ${formatIndonesianDate(filterRABDate)}`
+                  : `Periode: ${filterRABPeriod === 'ALL' ? 'Semua Periode' : filterRABPeriod}`
+              }
+            >
+              <div className="space-y-6">
               {/* =============================================================== */}
               {/* FORMAT 1: RAB BAHAN PANGAN                                      */}
               {/* =============================================================== */}
@@ -5039,7 +5119,8 @@ export const ProcurementModule: React.FC = () => {
                   </div>
                 );
               })()}
-            </div>
+              </div>
+            </PrintableSection>
           )}
         </div>
       )}
@@ -5092,7 +5173,14 @@ export const ProcurementModule: React.FC = () => {
               </div>
 
               <button
-                onClick={triggerPrint}
+                onClick={() =>
+                  triggerPrint({
+                    targetSelector: '#print-procurement-po',
+                    title: 'Daftar Purchase Order (PO) Bahan & Operasional',
+                    fileName: 'Cetak_Rekap_PO_SPPG',
+                    orientation: 'landscape',
+                  })
+                }
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-lg text-xs font-bold transition shrink-0"
               >
                 <Printer className="w-3.5 h-3.5" />
@@ -5466,7 +5554,12 @@ export const ProcurementModule: React.FC = () => {
           </div>
 
           {/* Tabel PO Berformat Kolom RAB (Tanpa Total Keseluruhan, Total per Sasaran, Pagu & Sisa) */}
-          <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-300 dark:border-slate-700 shadow-sm overflow-hidden print:shadow-none">
+          <PrintableSection
+            id="print-procurement-po"
+            title="Daftar Purchase Order (PO) Bahan & Operasional"
+            subtitle={`Total: ${searchedPOs.length} PO • Status: ${filterPOStatus === 'ALL' ? 'Semua Status' : filterPOStatus}`}
+          >
+            <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-300 dark:border-slate-700 shadow-sm overflow-hidden print:shadow-none">
             <div className="px-4 py-2.5 bg-[#C6E0B4] dark:bg-emerald-950/70 border-b border-slate-300 dark:border-slate-700 flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-slate-900 dark:text-emerald-100">
@@ -5992,7 +6085,8 @@ export const ProcurementModule: React.FC = () => {
                 </table>
               </div>
             )}
-          </div>
+            </div>
+          </PrintableSection>
         </div>
       )}
 
@@ -6138,7 +6232,14 @@ export const ProcurementModule: React.FC = () => {
               </button>
               <button
                 type="button"
-                onClick={triggerPrint}
+                onClick={() =>
+                  triggerPrint({
+                    targetSelector: '#print-procurement-qc',
+                    title: 'Log Inspeksi Quality Control (QC) Bahan & Operasional',
+                    fileName: 'Cetak_Lembar_QC_SPPG',
+                    orientation: 'landscape',
+                  })
+                }
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-lg text-xs font-bold transition"
               >
                 <Printer className="w-3.5 h-3.5" />
@@ -6149,6 +6250,7 @@ export const ProcurementModule: React.FC = () => {
 
           {/* DataTable QC */}
           <DataTable
+            id="print-procurement-qc"
             title="Log Inspeksi Quality Control (QC)"
             subtitle="Pemeriksaan organoleptik, perhitungan selisih pesanan vs penerimaan, foto per bahan & keterangan manual"
             data={filteredQCLogList}
@@ -7854,28 +7956,37 @@ export const ProcurementModule: React.FC = () => {
               </tfoot>
             </table>
 
-            {/* Signatures */}
-            <div className="grid grid-cols-2 gap-4 text-center pt-4 border-t border-slate-200 dark:border-slate-800">
+            {/* Signatures & Kolom Paraf */}
+            <div className="grid grid-cols-3 gap-4 text-center pt-4 border-t border-slate-200 dark:border-slate-800">
               <div>
-                <div className="text-[10px] text-slate-400">Verifikator Anggaran:</div>
-                <div className="h-12 flex items-center justify-center text-[10px] text-slate-400 italic">
-                  [Telah Terverifikasi Keuangan]
+                <div className="text-[10px] text-slate-500">Petugas Pengadaan (PLOK):</div>
+                <div className="h-14 my-1.5 mx-4 border border-dashed border-slate-300 dark:border-slate-700 rounded flex items-center justify-center text-[10px] text-slate-400 italic">
+                  Paraf Petugas
+                </div>
+                <div className="font-bold text-slate-800 dark:text-slate-200">{selectedPOForDetail.approvedBy || currentUser?.name || 'Tim PLOK SPPG'}</div>
+                <div className="text-[10px] text-slate-400">Admin / PLOK SPPG</div>
+              </div>
+
+              <div>
+                <div className="text-[10px] text-slate-500">Verifikator Anggaran:</div>
+                <div className="h-14 my-1.5 mx-4 border border-dashed border-slate-300 dark:border-slate-700 rounded flex items-center justify-center text-[10px] text-slate-400 italic">
+                  Paraf Verifikator
                 </div>
                 <div className="font-bold text-slate-800 dark:text-slate-200">{sppgConfig.financeOfficer}</div>
                 <div className="text-[10px] text-slate-400">Pengawas Keuangan SPPG</div>
               </div>
 
               <div>
-                <div className="text-[10px] text-slate-400">Disetujui Oleh:</div>
-                <div className="h-12 flex items-center justify-center text-[10px] text-slate-400 italic">
-                  [Disahkan Digital]
+                <div className="text-[10px] text-slate-500">Disetujui Oleh:</div>
+                <div className="h-14 my-1.5 mx-4 border border-dashed border-slate-300 dark:border-slate-700 rounded flex items-center justify-center text-[10px] text-slate-400 italic">
+                  Paraf / Pengesahan
                 </div>
                 <div className="font-bold text-slate-800 dark:text-slate-200">{sppgConfig.headOfSppg}</div>
                 <div className="text-[10px] text-slate-400">Kepala SPPG Temenggungan 2</div>
               </div>
             </div>
 
-            <div className="flex justify-end gap-2 pt-3 border-t border-slate-200 dark:border-slate-800">
+            <div className="flex justify-end gap-2 pt-3 border-t border-slate-200 dark:border-slate-800 print:hidden">
               <button
                 type="button"
                 onClick={() => setIsPODetailOpen(false)}
@@ -7885,7 +7996,13 @@ export const ProcurementModule: React.FC = () => {
               </button>
               <button
                 type="button"
-                onClick={triggerPrint}
+                onClick={() =>
+                  triggerPrint({
+                    targetSelector: '[data-print-modal="true"] [data-print-modal-body="true"]',
+                    title: `Surat Pesanan Bahan (${selectedPOForDetail.poNumber})`,
+                    fileName: `Cetak_PO_${selectedPOForDetail.poNumber}`,
+                  })
+                }
                 className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-lg bg-blue-900 hover:bg-blue-800 text-white shadow-xs"
               >
                 <Printer className="w-3.5 h-3.5" />

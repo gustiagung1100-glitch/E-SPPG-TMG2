@@ -9,6 +9,7 @@ import { BeneficiaryNutritionTab } from './BeneficiaryNutritionTab';
 import { MaternalHealthTab } from './MaternalHealthTab';
 import { LactatingHealthTab } from './LactatingHealthTab';
 import { ClassicTimeInput } from '../common/ClassicTimeInput';
+import { PrintableSection } from '../common/PrintableSection';
 import {
   BASTDocumentSheet,
   resolveBastAutoFields,
@@ -1458,7 +1459,14 @@ export const InstitutionsModule: React.FC = () => {
               </button>
 
               <button
-                onClick={triggerPrint}
+                onClick={() =>
+                  triggerPrint({
+                    targetSelector: '#print-institutions-daily-rekap',
+                    title: 'Rekapitulasi Kehadiran & Porsi Harian Penerima Manfaat',
+                    fileName: 'Cetak_Rekap_Harian_Penerima_Manfaat',
+                    orientation: 'landscape',
+                  })
+                }
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-lg text-xs font-bold transition"
               >
                 <Printer className="w-3.5 h-3.5" />
@@ -1508,8 +1516,13 @@ export const InstitutionsModule: React.FC = () => {
               dynamicFormSchemas.beneficiary_attendance_form
             );
             return (
-              <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-xs">
-                <div className="overflow-x-auto">
+              <PrintableSection
+                id="print-institutions-daily-rekap"
+                title="Rekapitulasi Kehadiran & Porsi Harian Penerima Manfaat"
+                subtitle={`Tanggal: ${formatIndonesianDate(rekapDate)} • Total Lembaga: ${dailyRekapLogs.length}`}
+              >
+                <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-xs">
+                  <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs border-collapse">
                     <thead>
                       <tr className="bg-slate-100 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 font-bold border-b border-slate-200 dark:border-slate-700">
@@ -1607,8 +1620,9 @@ export const InstitutionsModule: React.FC = () => {
                       </tr>
                     </tfoot>
                   </table>
+                  </div>
                 </div>
-              </div>
+              </PrintableSection>
             );
           })()}
         </div>
@@ -1645,7 +1659,20 @@ export const InstitutionsModule: React.FC = () => {
             </div>
 
             <button
-              onClick={triggerPrint}
+              onClick={() =>
+                triggerPrint({
+                  targetSelector: '#print-institutions-period-rekap',
+                  title:
+                    rekapPeriodType === 'mingguan'
+                      ? 'Rekapitulasi Distribusi Porsi Mingguan'
+                      : 'Rekapitulasi Bulanan Penyerapan Porsi & Anggaran Makan',
+                  fileName:
+                    rekapPeriodType === 'mingguan'
+                      ? 'Cetak_Rekap_Porsi_Mingguan'
+                      : 'Cetak_Rekap_Porsi_Bulanan',
+                  orientation: 'landscape',
+                })
+              }
               className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-lg text-xs font-bold transition"
             >
               <Printer className="w-3.5 h-3.5" />
@@ -1654,8 +1681,13 @@ export const InstitutionsModule: React.FC = () => {
           </div>
 
           {rekapPeriodType === 'mingguan' ? (
-            <div className="space-y-4">
-              <div className="bg-white dark:bg-slate-900 p-5 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs">
+            <PrintableSection
+              id="print-institutions-period-rekap"
+              title="Rekapitulasi Distribusi Porsi Mingguan"
+              subtitle="Periode Minggu Berjalan (03 Nov - 07 Nov 2026) • Akumulasi 8 Lembaga Sasaran"
+            >
+              <div className="space-y-4">
+                <div className="bg-white dark:bg-slate-900 p-5 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs">
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-2 flex items-center gap-2">
                   <BarChart3 className="w-4 h-4 text-sky-600" />
                   Rekapitulasi Distribusi Porsi Mingguan (03 Nov - 07 Nov 2026)
@@ -1706,12 +1738,18 @@ export const InstitutionsModule: React.FC = () => {
                       </tr>
                     </tfoot>
                   </table>
+                  </div>
                 </div>
               </div>
-            </div>
+            </PrintableSection>
           ) : (
-            <div className="space-y-4">
-              <div className="bg-white dark:bg-slate-900 p-5 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs">
+            <PrintableSection
+              id="print-institutions-period-rekap"
+              title="Rekapitulasi Bulanan Penyerapan Porsi & Anggaran Makan"
+              subtitle={`Pagu Porsi Besar ${formatRupiah(largeCapBudget)} & Porsi Kecil ${formatRupiah(smallCapBudget)}`}
+            >
+              <div className="space-y-4">
+                <div className="bg-white dark:bg-slate-900 p-5 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs">
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-2 flex items-center gap-2">
                   <Calendar className="w-4 h-4 text-sky-600" />
                   Rekapitulasi Bulanan Penyerapan Porsi & Anggaran Makan
@@ -1753,9 +1791,10 @@ export const InstitutionsModule: React.FC = () => {
                       ))}
                     </tbody>
                   </table>
+                  </div>
                 </div>
               </div>
-            </div>
+            </PrintableSection>
           )}
         </div>
       )}

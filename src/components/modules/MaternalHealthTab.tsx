@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { useApp } from '../../lib/store';
 import { DataTable, Column } from '../common/DataTable';
 import { ConfirmDialog } from '../common/ConfirmDialog';
+import { PrintableSection } from '../common/PrintableSection';
 import {
   calculateGestationFromHPHT,
   calculateMaternalHealthAssessment,
@@ -1533,7 +1534,14 @@ export const MaternalHealthTab: React.FC = () => {
             </button>
             <button
               type="button"
-              onClick={triggerPrint}
+              onClick={() =>
+                triggerPrint({
+                  targetSelector: '#print-maternal-recap-tables',
+                  title: 'Rekapitulasi Kesehatan Ibu Hamil (3B) per Trimester & Posyandu',
+                  fileName: 'Cetak_Rekap_Ibu_Hamil_3B',
+                  orientation: 'landscape',
+                })
+              }
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-800 dark:bg-slate-800 dark:text-slate-200 transition cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5" />
@@ -1543,7 +1551,12 @@ export const MaternalHealthTab: React.FC = () => {
         </div>
 
         {/* Grid 2 Tables: Per Trimester & Per Posyandu */}
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
+        <PrintableSection
+          id="print-maternal-recap-tables"
+          title="Rekapitulasi Kesehatan Ibu Hamil (3B) per Trimester & Posyandu"
+          subtitle={`Total Terdata: ${maternalHealthRecords.length} Ibu Hamil`}
+        >
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
           {/* Table 1: Rekap per Trimester */}
           <div className="xl:col-span-5 overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
             <table className="w-full text-xs text-left">
@@ -1630,8 +1643,9 @@ export const MaternalHealthTab: React.FC = () => {
                 )}
               </tbody>
             </table>
+            </div>
           </div>
-        </div>
+        </PrintableSection>
       </div>
 
       {/* ========================================================================= */}

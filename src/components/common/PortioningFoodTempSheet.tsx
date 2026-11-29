@@ -2,7 +2,12 @@ import React from 'react';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { BGNLogo } from './OfficialLogos';
-import { parseLocalDate } from '../../lib/exportUtils';
+import { OfficialSignatureGrid } from './OfficialSignatureGrid';
+import {
+  drawPdfSignaturesSection,
+  parseLocalDate,
+  ReportSignatureEntry,
+} from '../../lib/exportUtils';
 import {
   CookedFoodItem,
   MenuItem,
@@ -392,12 +397,18 @@ interface PortioningFoodTempSheetProps {
   data: PortioningFoodTempData;
   onPreviewPhoto?: (info: { label: string; url: string; caption?: string }) => void;
   className?: string;
+  signatures?: ReportSignatureEntry[];
+  defaultCity?: string;
+  fallbackSppgId?: string;
 }
 
 export const PortioningFoodTempSheet: React.FC<PortioningFoodTempSheetProps> = ({
   data,
   onPreviewPhoto,
   className = '',
+  signatures,
+  defaultCity,
+  fallbackSppgId,
 }) => {
   const renderPhotoCell = (
     group: PortioningDateGroup,
@@ -604,6 +615,15 @@ export const PortioningFoodTempSheet: React.FC<PortioningFoodTempSheetProps> = (
           </tbody>
         </table>
       </div>
+
+      {signatures && signatures.length > 0 && (
+        <OfficialSignatureGrid
+          signatures={signatures}
+          defaultLocationDate={defaultCity}
+          fallbackSppgId={fallbackSppgId}
+          variant="formal"
+        />
+      )}
     </div>
   );
 };
@@ -677,16 +697,26 @@ async function loadLogoPngDataUrl(url: string): Promise<string | null> {
   });
 }
 
-export async function exportPortioningFoodTempPDF(data: PortioningFoodTempData) {
+export async function exportPortioningFoodTempPDF(
+  data: PortioningFoodTempData,
+  options?: {
+    orientation?: 'portrait' | 'landscape';
+    signatures?: ReportSignatureEntry[];
+    sppgId?: string;
+    defaultCity?: string;
+  }
+) {
+  const orientation = options?.orientation || 'landscape';
   const doc = new jsPDF({
-    orientation: 'landscape',
+    orientation,
     unit: 'mm',
     format: 'a4',
   });
 
+  const pageWidth = doc.internal.pageSize.getWidth();
   const left = 10;
-  const right = 287;
-  const centerX = 148.5;
+  const right = pageWidth - 10;
+  const centerX = pageWidth / 2;
 
   const logoPromise = loadLogoPngDataUrl(
     '/assets/aistudio/Badan_Gizi_Nasional__BGN__Logo_-_Colored_-_zonalogo.com_5e10d066.png'
@@ -800,6 +830,10 @@ export async function exportPortioningFoodTempPDF(data: PortioningFoodTempData) 
     });
   });
 
+  const scale = (pageWidth - left * 2) / 278;
+  const cw = (val: number) => Number((val * scale).toFixed(2));
+  const isPortrait = orientation === 'portrait';
+
   autoTable(doc, {
     startY: 41,
     margin: { left, right: 10 },
@@ -828,44 +862,44 @@ export async function exportPortioningFoodTempPDF(data: PortioningFoodTempData) 
     body,
     styles: {
       font: 'helvetica',
-      fontSize: 7.4,
+      fontSize: isPortrait ? 5.6 : 7.4,
       textColor: [0, 0, 0],
       lineColor: [0, 0, 0],
       lineWidth: 0.2,
-      cellPadding: 1.2,
+      cellPadding: isPortrait ? 0.7 : 1.2,
       valign: 'middle',
       halign: 'center',
-      minCellHeight: 15.5,
+      minCellHeight: isPortrait ? 13 : 15.5,
     },
     headStyles: {
       fillColor: [226, 232, 240],
       textColor: [0, 0, 0],
       fontStyle: 'bold',
-      fontSize: 7.2,
+      fontSize: isPortrait ? 5.4 : 7.2,
       minCellHeight: 5.5,
     },
     columnStyles: {
-      0: { cellWidth: 20 },
-      1: { cellWidth: 24, halign: 'left' },
-      2: { cellWidth: 42, halign: 'left' },
-      3: { cellWidth: 18 },
-      4: { cellWidth: 22 },
-      5: { cellWidth: 16 },
-      6: { cellWidth: 16 },
-      7: { cellWidth: 12 },
-      8: { cellWidth: 12 },
-      9: { cellWidth: 12 },
-      10: { cellWidth: 28 },
-      11: { cellWidth: 28 },
-      12: { cellWidth: 28 },
+      0: { cellWidth: cw(20) },
+      1: { cellWidth: cw(24), halign: 'left' },
+      2: { cellWidth: cw(42), halign: 'left' },
+      3: { cellWidth: cw(18) },
+      4: { cellWidth: cw(22) },
+      5: { cellWidth: cw(16) },
+      6: { cellWidth: cw(16) },
+      7: { cellWidth: cw(12) },
+      8: { cellWidth: cw(12) },
+      9: { cellWidth: cw(12) },
+      10: { cellWidth: cw(28) },
+      11: { cellWidth: cw(28) },
+      12: { cellWidth: cw(28) },
     },
     didDrawCell: cellData => {
       if (cellData.section === 'body' && cellData.column.index >= 10) {
         const photoUrl = cellPhotoUrlMap.get(`${cellData.row.index}:${cellData.column.index}`);
         if (photoUrl) {
-          const pad = 1;
-          const imgW = Math.min(23, cellData.cell.width - pad * 2);
-          const imgH = Math.min(13.5, cellData.cell.height - pad * 2);
+          const pad = 0.8;
+          const imgW = Math.min(isPortrait ? 15 : 23, cellData.cell.width - pad * 2);
+          const imgH = Math.min(isPortrait ? 11 : 13.5, cellData.cell.height - pad * 2);
           const drawX = cellData.cell.x + (cellData.cell.width - imgW) / 2;
           const drawY = cellData.cell.y + (cellData.cell.height - imgH) / 2;
           try {
@@ -877,6 +911,17 @@ export async function exportPortioningFoodTempPDF(data: PortioningFoodTempData) 
       }
     },
   });
+
+  if (options?.signatures && options.signatures.length > 0) {
+    const finalY = ((doc as any).lastAutoTable?.finalY || 120) + 6;
+    drawPdfSignaturesSection(doc, options.signatures, {
+      startY: finalY,
+      leftMargin: left,
+      rightMargin: 10,
+      sppgId: options.sppgId,
+      defaultCity: options.defaultCity,
+    });
+  }
 
   doc.save('Pemantauan_Standar_Porsi_Suhu_Pemorsian_SPPG_TMG2.pdf');
 }

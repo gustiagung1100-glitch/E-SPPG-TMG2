@@ -132,6 +132,112 @@ async function loadImageUrlAsJpegDataUrl(url: string): Promise<string | null> {
   });
 }
 
+export interface ReportSignatureEntry {
+  role: string;
+  name: string;
+  idNum?: string;
+  date?: string;
+  heading?: string;
+  parafLabel?: string;
+}
+
+/**
+ * Draw official multi-column Pejabat Signature & Paraf boxes cleanly in jsPDF
+ */
+export function drawPdfSignaturesSection(
+  doc: jsPDF,
+  signatures: ReportSignatureEntry[],
+  options?: {
+    startY?: number;
+    leftMargin?: number;
+    rightMargin?: number;
+    sppgId?: string;
+    defaultCity?: string;
+  }
+) {
+  if (!signatures || signatures.length === 0) return;
+
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const leftMargin = options?.leftMargin ?? 14;
+  const rightMargin = options?.rightMargin ?? 14;
+  const rightX = pageWidth - rightMargin;
+  const todayStr = new Intl.DateTimeFormat('id-ID', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  }).format(new Date());
+  const cityPrefix = options?.defaultCity || 'Krejengan';
+
+  let sigY = options?.startY ?? 150;
+  if (sigY + 42 > pageHeight - 10) {
+    doc.addPage();
+    sigY = 20;
+  }
+
+  const colCount = signatures.length;
+  const availableWidth = pageWidth - leftMargin - rightMargin;
+  const colWidth = availableWidth / colCount;
+
+  signatures.forEach((sig, idx) => {
+    const colCenterX =
+      colCount === 1 ? rightX - 38 : leftMargin + idx * colWidth + colWidth / 2;
+
+    doc.setFontSize(8.2);
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(15, 23, 42);
+    const topHeading =
+      sig.heading !== undefined && sig.heading.trim() !== ''
+        ? sig.heading
+        : idx === colCount - 1
+        ? `${cityPrefix}, ${todayStr}`
+        : 'Mengetahui / Memeriksa,';
+    doc.text(topHeading, colCenterX, sigY, { align: 'center' });
+
+    doc.setFont('helvetica', 'bold');
+    const roleLines = doc.splitTextToSize(sig.role || '-', Math.max(36, colWidth - 6));
+    doc.text(roleLines, colCenterX, sigY + 4.3, { align: 'center' });
+
+    const roleOffset = Math.max(1, roleLines.length) * 3.8;
+    const boxW = Math.min(34, Math.max(24, colWidth - 10));
+    const boxH = 13;
+    const boxX = colCenterX - boxW / 2;
+    const boxY = sigY + 4.3 + roleOffset + 1;
+
+    // Kolom Paraf box
+    doc.setDrawColor(148, 163, 184);
+    doc.setLineWidth(0.25);
+    doc.rect(boxX, boxY, boxW, boxH, 'S');
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(6);
+    doc.setTextColor(100, 116, 139);
+    doc.text(sig.parafLabel || 'Paraf', boxX + 1.5, boxY + 3.2);
+
+    const nameY = boxY + boxH + 4.5;
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.2);
+    doc.setTextColor(15, 23, 42);
+    const nameStr = sig.name || '-';
+    doc.text(nameStr, colCenterX, nameY, { align: 'center' });
+    const nameW = Math.min(boxW + 10, doc.getTextWidth(nameStr));
+    doc.setDrawColor(15, 23, 42);
+    doc.setLineWidth(0.25);
+    doc.line(colCenterX - nameW / 2, nameY + 0.8, colCenterX + nameW / 2, nameY + 0.8);
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.2);
+    doc.setTextColor(100, 116, 139);
+    const idLabel = sig.idNum
+      ? `NIP/ID: ${sig.idNum}`
+      : options?.sppgId
+      ? `ID SPPG: ${options.sppgId}`
+      : '';
+    if (idLabel) {
+      doc.text(idLabel, colCenterX, nameY + 4.2, { align: 'center' });
+    }
+  });
+}
+
 /**
  * Generate PDF with official SPPG Kop Surat and BGN verification
  */
@@ -147,7 +253,7 @@ export async function exportTableToPDF(options: {
   signerRole?: string;
   orientation?: 'portrait' | 'landscape';
   metaFields?: Array<{ label: string; value: string }>;
-  signatures?: Array<{ role: string; name: string; idNum?: string; date?: string; heading?: string }>;
+  signatures?: ReportSignatureEntry[];
   imageCells?: TableImageCell[];
 }) {
   const {
@@ -358,58 +464,41 @@ export async function exportTableToPDF(options: {
   });
 
   const finalY = (doc as any).lastAutoTable?.finalY || 150;
+  let notesBottomY = finalY;
 
   if (notes) {
+    const pageHeight = doc.internal.pageSize.getHeight();
+    if (notesBottomY + 14 > pageHeight - 12) {
+      doc.addPage();
+      notesBottomY = 16;
+    }
     doc.setFontSize(8);
     doc.setFont('helvetica', 'italic');
     doc.setTextColor(100, 116, 139);
-    doc.text(`Catatan Pengesahan: ${notes}`, 14, finalY + 8);
+    const noteLines = doc.splitTextToSize(`Catatan Pengesahan: ${notes}`, pageWidth - 28);
+    doc.text(noteLines, 14, notesBottomY + 7);
+    notesBottomY += 7 + noteLines.length * 3.8;
   }
 
-  // Signature Block: Multi-column support (3-kolom standar SPPG BGN)
-  const todayStr = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date());
-  const sigY = Math.min(finalY + 16, orientation === 'landscape' ? 165 : 245);
+  // Signature Block with Kolom Paraf Pejabat
+  const resolvedSigs: ReportSignatureEntry[] =
+    signatures && signatures.length > 0
+      ? signatures
+      : [
+          {
+            role: signerRole || 'Kepala SPPG Temenggungan 2',
+            name: signerName || sppgConfig.headOfSppg,
+            idNum: `SPPG-TMG2-${sppgConfig.sppgId}`,
+          },
+        ];
 
-  if (signatures && signatures.length > 0) {
-    const colCount = signatures.length;
-    const availableWidth = pageWidth - 28;
-    const colWidth = availableWidth / colCount;
-
-    signatures.forEach((sig, idx) => {
-      const colCenterX =
-        colCount === 1 ? rightX - 42 : 14 + idx * colWidth + colWidth / 2;
-      doc.setFontSize(8.5);
-      doc.setFont('helvetica', 'normal');
-      doc.setTextColor(15, 23, 42);
-      const topHeading =
-        sig.heading ??
-        (idx === colCount - 1 ? `Krejengan, ${todayStr}` : 'Mengetahui / Memeriksa,');
-      doc.text(topHeading, colCenterX, sigY, { align: 'center' });
-      doc.text(sig.role, colCenterX, sigY + 5, { align: 'center' });
-
-      doc.setFont('helvetica', 'bold');
-      doc.text(sig.name, colCenterX, sigY + 24, { align: 'center' });
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(7.5);
-      doc.setTextColor(100, 116, 139);
-      doc.text(sig.idNum ? `NIP/ID: ${sig.idNum}` : `ID SPPG: ${sppgConfig.sppgId}`, colCenterX, sigY + 28, { align: 'center' });
-    });
-  } else {
-    // Default single column right
-    const sigX = rightX - 55;
-    doc.setFontSize(9);
-    doc.setFont('helvetica', 'normal');
-    doc.setTextColor(15, 23, 42);
-    doc.text(`Krejengan, ${todayStr}`, sigX, sigY);
-    doc.text(signerRole || 'Kepala SPPG Temenggungan 2', sigX, sigY + 5);
-
-    doc.setFont('helvetica', 'bold');
-    doc.text(signerName || sppgConfig.headOfSppg, sigX, sigY + 24);
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(8);
-    doc.setTextColor(100, 116, 139);
-    doc.text(`NIP / ID: SPPG-TMG2-${sppgConfig.sppgId}`, sigX, sigY + 28);
-  }
+  drawPdfSignaturesSection(doc, resolvedSigs, {
+    startY: notesBottomY + 10,
+    leftMargin: 14,
+    rightMargin: 14,
+    sppgId: sppgConfig.sppgId,
+    defaultCity: sppgConfig.district || 'Krejengan',
+  });
 
   // Save the PDF
   const outName = `${fileName}_${new Date().toISOString().slice(0, 10)}.pdf`;
@@ -442,12 +531,14 @@ function findBestPrintableElement(explicitSelector?: string): HTMLElement | null
 
   const candidates: Array<string | null> = [
     explicitSelector || null,
+    '[data-print-active="true"]',
     '[data-print-modal="true"] .bast-print-sheet',
     '[data-print-modal="true"] [data-print-modal-body="true"]',
     '[data-print-modal="true"] .print-area',
     '[data-print-modal="true"]',
     '.bast-print-sheet',
     '.flyer-print-target',
+    '[data-printable-section="true"]',
     '.print-area',
     'main',
   ];
@@ -460,6 +551,13 @@ function findBestPrintableElement(explicitSelector?: string): HTMLElement | null
     }
   }
   return document.body;
+}
+
+function clearPrintActiveMarkers() {
+  if (typeof document === 'undefined') return;
+  document.querySelectorAll('[data-print-active="true"]').forEach(el => {
+    el.removeAttribute('data-print-active');
+  });
 }
 
 async function generatePrintablePDFFallback(
@@ -478,6 +576,11 @@ async function generatePrintablePDFFallback(
   if (scaleWrapper) {
     scaleWrapper.style.transform = 'none';
   }
+
+  document.documentElement.setAttribute('data-print-capturing', 'true');
+  await new Promise<void>(resolve =>
+    window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve()))
+  );
 
   try {
     const dataUrl = await toPng(targetEl, {
@@ -601,6 +704,8 @@ async function generatePrintablePDFFallback(
       `"${title}" berhasil disiapkan sebagai dokumen PDF siap cetak.`
     );
   } finally {
+    document.documentElement.removeAttribute('data-print-capturing');
+    clearPrintActiveMarkers();
     if (scaleWrapper) {
       scaleWrapper.style.transform = prevTransform;
     }
@@ -624,10 +729,18 @@ export function triggerPrint(optionsOrEvent?: TriggerPrintOptions | unknown) {
     ? (optionsOrEvent as TriggerPrintOptions)
     : {};
 
+  if (opts.targetSelector) {
+    clearPrintActiveMarkers();
+    const explicitEl = document.querySelector(opts.targetSelector);
+    if (explicitEl instanceof HTMLElement && explicitEl.offsetHeight > 0) {
+      explicitEl.setAttribute('data-print-active', 'true');
+    }
+  }
+
   const targetEl = findBestPrintableElement(opts.targetSelector);
   const rawHeading =
     opts.title ||
-    targetEl?.querySelector('h1, h2, h3')?.textContent?.trim() ||
+    targetEl?.querySelector('.print-header span.font-bold, h1, h2, h3')?.textContent?.trim() ||
     document.title ||
     'Dokumen_Cetak_SPPG';
 
@@ -642,6 +755,7 @@ export function triggerPrint(optionsOrEvent?: TriggerPrintOptions | unknown) {
   };
   const onAfterPrint = () => {
     document.documentElement.removeAttribute('data-printing');
+    clearPrintActiveMarkers();
     window.removeEventListener('beforeprint', onBeforePrint);
     window.removeEventListener('afterprint', onAfterPrint);
   };
@@ -669,6 +783,7 @@ export function triggerPrint(optionsOrEvent?: TriggerPrintOptions | unknown) {
           opts.orientation || 'portrait'
         );
       } else {
+        clearPrintActiveMarkers();
         dispatchPrintToast(
           'warning',
           'Dialog Cetak Dibatasi Browser',

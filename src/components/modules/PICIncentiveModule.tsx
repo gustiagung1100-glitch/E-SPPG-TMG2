@@ -3,6 +3,7 @@ import { useApp } from '../../lib/store';
 import { EmptyState } from '../common/EmptyState';
 import { Modal } from '../common/Modal';
 import { NumericInput } from '../common/NumericInput';
+import { PrintableSection } from '../common/PrintableSection';
 import {
   exportTableToPDF,
   exportToExcel,
@@ -598,7 +599,20 @@ export const PICIncentiveModule: React.FC = () => {
             </button>
             <button
               type="button"
-              onClick={() => triggerPrint()}
+              onClick={() =>
+                triggerPrint({
+                  targetSelector: '#print-pic-incentive-table',
+                  title:
+                    activeSubTab === 'tariffs'
+                      ? 'Daftar Tarif Insentif PIC per Lembaga Penerima Manfaat'
+                      : 'Rekap & Pencairan Harian Insentif PIC Lembaga',
+                  fileName:
+                    activeSubTab === 'tariffs'
+                      ? 'Cetak_Tarif_Insentif_PIC'
+                      : 'Cetak_Pencairan_Insentif_PIC',
+                  orientation: 'landscape',
+                })
+              }
               className="px-3 py-2 rounded-lg text-xs font-semibold bg-[#1E3A8A] hover:bg-blue-900 text-white flex items-center gap-1.5 transition-all duration-200 ease-in-out cursor-pointer"
             >
               <Printer className="w-4 h-4" />
@@ -803,8 +817,13 @@ export const PICIncentiveModule: React.FC = () => {
           </div>
 
           {/* Main Payouts Table */}
-          <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 overflow-hidden shadow-sm">
-            <div className="overflow-x-auto">
+          <PrintableSection
+            id="print-pic-incentive-table"
+            title="Rekap & Pencairan Harian Insentif PIC Lembaga"
+            subtitle={`Tanggal: ${selectedDate === 'ALL' ? 'Semua Tanggal' : formatIndonesianDate(selectedDate)} • Status: ${selectedStatus === 'ALL' ? 'Semua Status' : selectedStatus}`}
+          >
+            <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 overflow-hidden shadow-sm">
+              <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-700 text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
@@ -965,23 +984,29 @@ export const PICIncentiveModule: React.FC = () => {
                   )}
                 </tbody>
               </table>
+              </div>
             </div>
-          </div>
+          </PrintableSection>
         </div>
       ) : (
         /* TAB: MASTER TARIF INSENTIF PIC PER LEMBAGA PENERIMA MANFAAT */
-        <div key="tariffs" className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-sm overflow-hidden animate-fadeIn">
-          <div className="p-4 sm:p-5 border-b border-slate-200 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-            <div>
-              <h3 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
-                <Building2 className="w-4 h-4 text-[#1E3A8A]" />
-                Pengaturan Tarif Insentif PIC per Lembaga Penerima Manfaat
-              </h3>
-              <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
-                Atur skema &amp; nominal tarif PIC khusus untuk masing-masing sekolah/lembaga (Per Porsi Hadir atau Flat Harian). Lembaga dengan mode &quot;Ikuti Default&quot; menggunakan tarif global ({picIncentiveConfig.rateMode === 'per_porsi' ? `${formatRupiah(picIncentiveConfig.ratePerPortion)}/porsi` : `${formatRupiah(picIncentiveConfig.flatDailyRate)}/hari`}).
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
+        <PrintableSection
+          id="print-pic-incentive-table"
+          title="Daftar Tarif Insentif PIC per Lembaga Penerima Manfaat"
+          subtitle={`Total ${filteredTariffInstitutions.length} Lembaga (${customInstitutionCount} Tarif Khusus)`}
+        >
+          <div key="tariffs" className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-sm overflow-hidden animate-fadeIn">
+            <div className="p-4 sm:p-5 border-b border-slate-200 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-3 print:hidden">
+              <div>
+                <h3 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+                  <Building2 className="w-4 h-4 text-[#1E3A8A]" />
+                  Pengaturan Tarif Insentif PIC per Lembaga Penerima Manfaat
+                </h3>
+                <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
+                  Atur skema &amp; nominal tarif PIC khusus untuk masing-masing sekolah/lembaga (Per Porsi Hadir atau Flat Harian). Lembaga dengan mode &quot;Ikuti Default&quot; menggunakan tarif global ({picIncentiveConfig.rateMode === 'per_porsi' ? `${formatRupiah(picIncentiveConfig.ratePerPortion)}/porsi` : `${formatRupiah(picIncentiveConfig.flatDailyRate)}/hari`}).
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
               <div className="relative">
                 <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
@@ -1164,8 +1189,9 @@ export const PICIncentiveModule: React.FC = () => {
                 )}
               </tbody>
             </table>
+            </div>
           </div>
-        </div>
+        </PrintableSection>
       )}
 
       {/* Modal Konfigurasi Tarif Default & Tarif Khusus Masing-Masing Lembaga */}

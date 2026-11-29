@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { useApp, isMatchingMaterialName } from '../../lib/store';
 import { PrintHeader } from '../common/PrintHeader';
+import { OfficialSignatureGrid } from '../common/OfficialSignatureGrid';
 import { BGNLogo, SPPGLogo } from '../common/OfficialLogos';
 import { ClassicTimeInput } from '../common/ClassicTimeInput';
 import {
@@ -14,6 +15,7 @@ import {
   parseLocalDate,
   triggerPrint,
   TableImageCell,
+  ReportSignatureEntry,
 } from '../../lib/exportUtils';
 import { toNonNegativeNumber } from '../../lib/numberUtils';
 import { OfficialReportKey, ReportMetaConfig, ModuleKey } from '../../types';
@@ -126,7 +128,18 @@ import {
   PackageCheck,
   FileSignature,
   Upload,
+  RotateCw,
+  Plus,
 } from 'lucide-react';
+
+// Laporan yang dikecualikan dari opsi Portrait/Landscape, tambahan kolom Paraf, & editor Paraf Pejabat
+const EXCLUDED_ORIENTATION_PARAF_REPORTS = new Set<OfficialReportKey>([
+  'bast_distribusi',
+  'surat_tugas',
+  'flyer_menu',
+]);
+const ORIENTATION_STORAGE_KEY = 'sppg_report_orientation_overrides_v1';
+const SIGNATURE_STORAGE_KEY = 'sppg_report_signature_overrides_v1';
 
 // Pemetaan sub-menu laporan suhu ruangan & fasilitas pendingin ke ID unit fasilitas
 const FACILITY_REPORT_UNIT_MAP: Partial<Record<OfficialReportKey, string>> = {
@@ -403,10 +416,10 @@ export const REPORT_CONFIGS: ReportMetaConfig[] = [
   },
   {
     key: 'purchase_order',
-    title: 'Purchase Order (PO) Harian Rekanan Supplier',
+    title: 'Purchase Order Bahan dan Operasional',
     category: 'Operasional & Rantai Pasok',
     codePrefix: 'PO-MBG',
-    description: 'Surat pesanan resmi kepada supplier pangan lokal mencantumkan spesifikasi mutu dan jadwal kirim.',
+    description: 'Surat pesanan resmi bahan pangan dan operasional SPPG mencantumkan spesifikasi mutu dan jadwal kedatangan barang.',
     sourceModule: 'Pengadaan & Supplier (poId, rabId, supplierId)',
     defaultOrientation: 'landscape',
     approverRole: 'Koordinator Pengadaan & Supplier',
@@ -724,10 +737,38 @@ export const ReportsModule: React.FC<ReportsModuleProps> = ({ onNavigate }) => {
   const [foodWasteKepalaOverride, setFoodWasteKepalaOverride] = useState<string>('');
   const [foodWasteNipOverride, setFoodWasteNipOverride] = useState<string>('');
 
+  // Posisi Surat (Portrait/Landscape) & Edit Paraf Pejabat Manual (selain BAST, Surat Tugas, Flyer)
+  const [orientationOverrides, setOrientationOverrides] = useState<
+    Partial<Record<OfficialReportKey, 'portrait' | 'landscape'>>
+  >(() => {
+    try {
+      const raw = localStorage.getItem(ORIENTATION_STORAGE_KEY);
+      return raw ? JSON.parse(raw) : {};
+    } catch {
+      return {};
+    }
+  });
+  const [signatureOverrides, setSignatureOverrides] = useState<
+    Partial<Record<OfficialReportKey, ReportSignatureEntry[]>>
+  >(() => {
+    try {
+      const raw = localStorage.getItem(SIGNATURE_STORAGE_KEY);
+      return raw ? JSON.parse(raw) : {};
+    } catch {
+      return {};
+    }
+  });
+  const [showParafEditor, setShowParafEditor] = useState<boolean>(false);
+
   // Active Report Metadata
   const currentConfig = useMemo(() => {
     return REPORT_CONFIGS.find(r => r.key === activeReportKey) || REPORT_CONFIGS[0];
   }, [activeReportKey]);
+
+  const isOrientationAndParafEnabled = !EXCLUDED_ORIENTATION_PARAF_REPORTS.has(activeReportKey);
+  const activeOrientation: 'portrait' | 'landscape' = isOrientationAndParafEnabled
+    ? orientationOverrides[activeReportKey] || currentConfig.defaultOrientation
+    : currentConfig.defaultOrientation;
 
   // Current active menu (matches selectedDate, or weekday name, or first active menu)
   const todayMenu = useMemo(() => {
@@ -1540,7 +1581,10 @@ export const ReportsModule: React.FC<ReportsModuleProps> = ({ onNavigate }) => {
   // Period label string
   const periodLabelString = useMemo(() => {
     if (periodType === 'harian') {
-      return `Harian (${formatIndonesianDate(selectedDate)})`;
+      const formattedDate = formatIndonesianDate(selectedDate);
+      return activeReportKey === 'rab' || activeReportKey === 'purchase_order'
+        ? formattedDate
+        : `Harian (${formattedDate})`;
     } else if (periodType === 'mingguan') {
       return `Mingguan (${formatIndonesianDate(addDaysToIso(selectedDate, -6))} - ${formatIndonesianDate(selectedDate)})`;
     } else if (periodType === 'bulanan') {
@@ -1548,22 +1592,27 @@ export const ReportsModule: React.FC<ReportsModuleProps> = ({ onNavigate }) => {
     } else {
       return `Periode Kustom (${formatIndonesianDate(startDate)} s/d ${formatIndonesianDate(endDate)})`;
     }
-  }, [periodType, selectedDate, selectedMonth, startDate, endDate]);
+  }, [activeReportKey, periodType, selectedDate, selectedMonth, startDate, endDate]);
 
-  // ===========================================================================
-  // REPORT DATA GENERATORS (Masing-masing 20 Laporan Otomatis Antar-Modul)
-  // ===========================================================================
-  const reportPayload = useMemo(() => {
-    let headers: string[] = [];
-    let rows: (string | number)[][] = [];
-    let displayRows: React.ReactNode[][] | undefined = undefined;
-    let imageCells: TableImageCell[] = [];
-    let excelData: Record<string, any>[] = [];
-    let metrics: Array<{ label: string; value: string; sublabel?: string; color?: string }> = [];
-    let notes = '';
-    let orientation: 'portrait' | 'landscape' = currentConfig.defaultOrientation;
+  // Tanggal kedatangan pesanan (otomatis 1 hari sebelum tanggal distribusi) & nama menu harian untuk surat PO
+  const poArrivalDateLabel = useMemo(
+    () => formatIndonesianDate(addDaysToIso(selectedDate, -1)),
+    [selectedDate]
+  );
 
-    // Resolve Petugas & Koordinator secara dinamis berdasarkan kategori/divisi laporan & Master Relawan
+  const poDailyMenuLabel = useMemo(() => {
+    const parts = [
+      todayMenu.stapleFood,
+      todayMenu.animalProtein,
+      todayMenu.plantProtein,
+      todayMenu.vegetable,
+      todayMenu.fruit,
+      todayMenu.milkOrExtra,
+    ].filter(Boolean);
+    return parts.length > 0 ? `${parts.join(', ')} (${todayMenu.menuCode})` : todayMenu.menuCode;
+  }, [todayMenu]);
+
+  const defaultSignaturesForActiveReport = useMemo<ReportSignatureEntry[]>(() => {
     const pickCoordinator = (division: string, fallbackName: string, fallbackId: string) => {
       const coord =
         masterVolunteers.find(
@@ -1580,58 +1629,360 @@ export const ReportsModule: React.FC<ReportsModuleProps> = ({ onNavigate }) => {
     const prepCoord = pickCoordinator('Persiapan', 'Koordinator Persiapan', 'DPR-PREP-01');
     const portCoord = pickCoordinator('Pemorsian', 'Koordinator Pemorsian', 'DPR-PORT-01');
     const washCoord = pickCoordinator('Cuci Ompreng', 'Koordinator Sanitasi', 'DPR-WASH-01');
+    const defaultDateHeading = `${sppgConfig.district || 'Krejengan'}, ${formatIndonesianDate(selectedDate)}`;
 
-    const resolveDefaultSignatures = (): Array<{ role: string; name: string; idNum?: string }> => {
-      if (currentConfig.category === 'Distribusi & Lapangan') {
-        return [
-          {
-            role: 'Petugas Lapangan / Pengemudi',
-            name: bastSheetsList[0]?.distributorName || distCoord.name,
-            idNum: distCoord.idNum,
-          },
-          { role: currentConfig.approverRole, name: distCoord.name, idNum: distCoord.idNum },
-          { role: `Kepala ${sppgConfig.sppgName}`, name: sppgConfig.headOfSppg, idNum: `SPPG-${sppgConfig.sppgId}` },
-        ];
-      }
-      if (currentConfig.category === 'Gizi & Menu') {
-        return [
-          { role: 'Tim Gizi / Pengolahan Menu', name: prepCoord.name, idNum: prepCoord.idNum },
-          {
-            role: currentConfig.approverRole,
-            name: sppgConfig.nutritionOfficer || 'Pengawas Gizi SPPG',
-            idNum: 'GZ-SPPG-01',
-          },
-          { role: `Kepala ${sppgConfig.sppgName}`, name: sppgConfig.headOfSppg, idNum: `SPPG-${sppgConfig.sppgId}` },
-        ];
-      }
-      if (currentConfig.category === 'Dapur & Keamanan Pangan') {
-        const kitchenLead =
-          activeReportKey === 'food_waste'
-            ? washCoord
-            : activeReportKey === 'suhu_makanan_pemorsian'
-            ? portCoord
-            : cookCoord;
-        return [
-          { role: 'Petugas Dapur / QC Harian', name: kitchenLead.name, idNum: kitchenLead.idNum },
-          { role: currentConfig.approverRole, name: cookCoord.name, idNum: cookCoord.idNum },
-          { role: `Kepala ${sppgConfig.sppgName}`, name: sppgConfig.headOfSppg, idNum: `SPPG-${sppgConfig.sppgId}` },
-        ];
-      }
+    if (activeReportKey === 'permohonan_fasilitas') {
       return [
-        { role: 'Penyusun / Petugas Operasional', name: sppgConfig.financeOfficer || prepCoord.name, idNum: 'SPPG-OP-01' },
         {
-          role: currentConfig.approverRole,
-          name:
-            activeReportKey === 'penerima_harian'
-              ? sppgConfig.nutritionOfficer || distCoord.name
-              : sppgConfig.financeOfficer || sppgConfig.headOfSppg,
-          idNum: `SPPG-${sppgConfig.sppgId}`,
+          heading: facilityRequestData.placeDateLabel ? `${facilityRequestData.placeDateLabel} — Hormat kami,` : 'Hormat kami,',
+          role: `Kepala SPPG ${facilityRequestData.sppgUnitName}`,
+          name: facilityRequestData.kepalaSppgName,
+          idNum: facilityRequestData.kepalaSppgNip || `SPPG-${sppgConfig.sppgId}`,
+          parafLabel: 'Paraf',
         },
-        { role: `Kepala ${sppgConfig.sppgName}`, name: sppgConfig.headOfSppg, idNum: `SPPG-${sppgConfig.sppgId}` },
       ];
-    };
+    }
 
-    let signatures: Array<{ role: string; name: string; idNum?: string; heading?: string }> = resolveDefaultSignatures();
+    if (activeReportKey === 'organoleptik_penerima') {
+      return [
+        {
+          heading: 'Mengetahui,',
+          role: 'Ahli Gizi / Pengawas Gizi',
+          name: organolepticData.mengetahuiName || sppgConfig.nutritionOfficer || 'Pengawas Gizi SPPG',
+          idNum: 'GZ-SPPG-01',
+          parafLabel: 'Paraf',
+        },
+        {
+          heading: 'Menyetujui,',
+          role: `Kepala ${sppgConfig.sppgName}`,
+          name: organolepticData.kepalaSppgName || sppgConfig.headOfSppg,
+          idNum: `SPPG-${sppgConfig.sppgId}`,
+          parafLabel: 'Paraf',
+        },
+        {
+          heading: defaultDateHeading,
+          role: 'Pemeriksa / PIC Sekolah',
+          name: organolepticData.namaPemeriksa || 'PIC Sekolah',
+          idNum: organolepticData.institutionId || '-',
+          parafLabel: 'Paraf',
+        },
+      ];
+    }
+
+    if (activeReportKey === 'checklist_organoleptik_plog') {
+      return [
+        {
+          heading: 'Mengetahui,',
+          role: 'Head Chef / Pengolahan',
+          name: plogChecklistData.mengetahuiName || cookCoord.name,
+          idNum: cookCoord.idNum,
+          parafLabel: 'Paraf',
+        },
+        {
+          heading: 'Menyetujui,',
+          role: `Kepala ${sppgConfig.sppgName}`,
+          name: plogChecklistData.kepalaSppgName || sppgConfig.headOfSppg,
+          idNum: `SPPG-${sppgConfig.sppgId}`,
+          parafLabel: 'Paraf',
+        },
+        {
+          heading: defaultDateHeading,
+          role: 'Pemeriksa (Khusus PLOG)',
+          name: plogChecklistData.namaPemeriksa || sppgConfig.nutritionOfficer || 'Petugas PLOG',
+          idNum: 'PLOG-SPPG',
+          parafLabel: 'Paraf',
+        },
+      ];
+    }
+
+    if (activeReportKey === 'organoleptik_plog') {
+      return [
+        {
+          heading: 'Membuat,',
+          role: 'Pengawas Gizi',
+          name: plogOrganolepticData.officerName || sppgConfig.nutritionOfficer || 'Pengawas Gizi',
+          idNum: 'GZ-SPPG-01',
+          parafLabel: 'Paraf',
+        },
+        {
+          heading: 'Diperiksa oleh,',
+          role: `Kepala ${plogOrganolepticData.sppgFooterName || sppgConfig.sppgName}`,
+          name: plogOrganolepticData.kepalaSppgName || sppgConfig.headOfSppg,
+          idNum: plogOrganolepticData.kepalaSppgNip || `SPPG-${sppgConfig.sppgId}`,
+          parafLabel: 'Paraf',
+        },
+      ];
+    }
+
+    if (activeReportKey === 'food_waste') {
+      return [
+        {
+          heading: 'Membuat,',
+          role: 'Pengawas Gizi',
+          name: foodWasteReportData.nutritionOfficerName || sppgConfig.nutritionOfficer || 'Pengawas Gizi',
+          idNum: 'GZ-SPPG-01',
+          parafLabel: 'Paraf',
+        },
+        {
+          heading: 'Diperiksa oleh,',
+          role: `Kepala ${foodWasteReportData.sppgFooterName || sppgConfig.sppgName}`,
+          name: foodWasteReportData.headOfSppgName || sppgConfig.headOfSppg,
+          idNum: foodWasteReportData.headOfSppgNip || `SPPG-${sppgConfig.sppgId}`,
+          parafLabel: 'Paraf',
+        },
+      ];
+    }
+
+    if (activeReportKey === 'quality_control') {
+      const aslapVolunteer = masterVolunteers.find(
+        v =>
+          v.isActive &&
+          (v.position.toLowerCase().includes('asisten lapangan') ||
+            v.position.toLowerCase().includes('aslap'))
+      );
+      return [
+        {
+          heading: 'Mengetahui / Memeriksa,',
+          role: 'Asisten Lapangan',
+          name: aslapVolunteer?.name || 'M. Eka Gusti Agung Pratama',
+          idNum: aslapVolunteer?.code || `SPPG-${sppgConfig.sppgId}`,
+          parafLabel: 'Paraf',
+        },
+      ];
+    }
+
+    if (currentConfig.category === 'Distribusi & Lapangan') {
+      return [
+        {
+          heading: 'Mengetahui / Memeriksa,',
+          role: 'Petugas Lapangan / Pengemudi',
+          name: bastSheetsList[0]?.distributorName || distCoord.name,
+          idNum: distCoord.idNum,
+          parafLabel: 'Paraf',
+        },
+        {
+          heading: 'Mengetahui / Memeriksa,',
+          role: currentConfig.approverRole,
+          name: distCoord.name,
+          idNum: distCoord.idNum,
+          parafLabel: 'Paraf',
+        },
+        {
+          heading: defaultDateHeading,
+          role: `Kepala ${sppgConfig.sppgName}`,
+          name: sppgConfig.headOfSppg,
+          idNum: `SPPG-${sppgConfig.sppgId}`,
+          parafLabel: 'Paraf',
+        },
+      ];
+    }
+
+    if (currentConfig.category === 'Gizi & Menu') {
+      return [
+        {
+          heading: 'Mengetahui / Memeriksa,',
+          role: 'Tim Gizi / Pengolahan Menu',
+          name: prepCoord.name,
+          idNum: prepCoord.idNum,
+          parafLabel: 'Paraf',
+        },
+        {
+          heading: 'Mengetahui / Memeriksa,',
+          role: currentConfig.approverRole,
+          name: sppgConfig.nutritionOfficer || 'Pengawas Gizi SPPG',
+          idNum: 'GZ-SPPG-01',
+          parafLabel: 'Paraf',
+        },
+        {
+          heading: defaultDateHeading,
+          role: `Kepala ${sppgConfig.sppgName}`,
+          name: sppgConfig.headOfSppg,
+          idNum: `SPPG-${sppgConfig.sppgId}`,
+          parafLabel: 'Paraf',
+        },
+      ];
+    }
+
+    if (currentConfig.category === 'Dapur & Keamanan Pangan') {
+      const kitchenLead =
+        activeReportKey === 'suhu_makanan_pemorsian' ? portCoord : cookCoord;
+      return [
+        {
+          heading: 'Mengetahui / Memeriksa,',
+          role: 'Petugas Dapur / QC Harian',
+          name: kitchenLead.name,
+          idNum: kitchenLead.idNum,
+          parafLabel: 'Paraf',
+        },
+        {
+          heading: 'Mengetahui / Memeriksa,',
+          role: currentConfig.approverRole,
+          name: cookCoord.name,
+          idNum: cookCoord.idNum,
+          parafLabel: 'Paraf',
+        },
+        {
+          heading: defaultDateHeading,
+          role: `Kepala ${sppgConfig.sppgName}`,
+          name: sppgConfig.headOfSppg,
+          idNum: `SPPG-${sppgConfig.sppgId}`,
+          parafLabel: 'Paraf',
+        },
+      ];
+    }
+
+    return [
+      {
+        heading: 'Mengetahui / Memeriksa,',
+        role: 'Penyusun / Petugas Operasional',
+        name: sppgConfig.financeOfficer || prepCoord.name || washCoord.name,
+        idNum: 'SPPG-OP-01',
+        parafLabel: 'Paraf',
+      },
+      {
+        heading: 'Mengetahui / Memeriksa,',
+        role: currentConfig.approverRole,
+        name:
+          activeReportKey === 'penerima_harian'
+            ? sppgConfig.nutritionOfficer || distCoord.name
+            : sppgConfig.financeOfficer || sppgConfig.headOfSppg,
+        idNum: `SPPG-${sppgConfig.sppgId}`,
+        parafLabel: 'Paraf',
+      },
+      {
+        heading: defaultDateHeading,
+        role: `Kepala ${sppgConfig.sppgName}`,
+        name: sppgConfig.headOfSppg,
+        idNum: `SPPG-${sppgConfig.sppgId}`,
+        parafLabel: 'Paraf',
+      },
+    ];
+  }, [
+    activeReportKey,
+    currentConfig,
+    masterVolunteers,
+    sppgConfig,
+    selectedDate,
+    bastSheetsList,
+    facilityRequestData,
+    organolepticData,
+    plogChecklistData,
+    plogOrganolepticData,
+    foodWasteReportData,
+  ]);
+
+  const activeSignatures = useMemo<ReportSignatureEntry[]>(() => {
+    if (!isOrientationAndParafEnabled) {
+      return defaultSignaturesForActiveReport;
+    }
+    const custom = signatureOverrides[activeReportKey];
+    if (custom && custom.length > 0) {
+      return custom;
+    }
+    return defaultSignaturesForActiveReport;
+  }, [isOrientationAndParafEnabled, signatureOverrides, activeReportKey, defaultSignaturesForActiveReport]);
+
+  const handleSetReportOrientation = (nextOrientation: 'portrait' | 'landscape') => {
+    if (!isOrientationAndParafEnabled) return;
+    setOrientationOverrides(prev => {
+      const updated = { ...prev, [activeReportKey]: nextOrientation };
+      try {
+        localStorage.setItem(ORIENTATION_STORAGE_KEY, JSON.stringify(updated));
+      } catch {
+        // ignore storage errors
+      }
+      return updated;
+    });
+  };
+
+  const handleResetReportOrientation = () => {
+    if (!isOrientationAndParafEnabled) return;
+    setOrientationOverrides(prev => {
+      const updated = { ...prev };
+      delete updated[activeReportKey];
+      try {
+        localStorage.setItem(ORIENTATION_STORAGE_KEY, JSON.stringify(updated));
+      } catch {
+        // ignore storage errors
+      }
+      return updated;
+    });
+  };
+
+  const commitSignatureOverride = (nextList: ReportSignatureEntry[]) => {
+    setSignatureOverrides(prev => {
+      const updated = { ...prev, [activeReportKey]: nextList };
+      try {
+        localStorage.setItem(SIGNATURE_STORAGE_KEY, JSON.stringify(updated));
+      } catch {
+        // ignore storage errors
+      }
+      return updated;
+    });
+  };
+
+  const handleUpdateSignatureField = (
+    idx: number,
+    field: keyof ReportSignatureEntry,
+    value: string
+  ) => {
+    if (!isOrientationAndParafEnabled) return;
+    const base = activeSignatures.map(s => ({ ...s }));
+    if (!base[idx]) return;
+    base[idx] = { ...base[idx], [field]: value };
+    commitSignatureOverride(base);
+  };
+
+  const handleAddSignatureSlot = () => {
+    if (!isOrientationAndParafEnabled || activeSignatures.length >= 4) return;
+    const nextList: ReportSignatureEntry[] = [
+      ...activeSignatures.map(s => ({ ...s })),
+      {
+        heading: 'Mengetahui,',
+        role: 'Pejabat Verifikator',
+        name: sppgConfig.headOfSppg || 'Nama Pejabat',
+        idNum: `SPPG-${sppgConfig.sppgId}`,
+        parafLabel: 'Paraf',
+      },
+    ];
+    commitSignatureOverride(nextList);
+  };
+
+  const handleRemoveSignatureSlot = (idx: number) => {
+    if (!isOrientationAndParafEnabled || activeSignatures.length <= 1) return;
+    const nextList = activeSignatures
+      .filter((_, i) => i !== idx)
+      .map(s => ({ ...s }));
+    commitSignatureOverride(nextList);
+  };
+
+  const handleResetSignatures = () => {
+    if (!isOrientationAndParafEnabled) return;
+    setSignatureOverrides(prev => {
+      const updated = { ...prev };
+      delete updated[activeReportKey];
+      try {
+        localStorage.setItem(SIGNATURE_STORAGE_KEY, JSON.stringify(updated));
+      } catch {
+        // ignore storage errors
+      }
+      return updated;
+    });
+  };
+
+  // ===========================================================================
+  // REPORT DATA GENERATORS (Masing-masing 20 Laporan Otomatis Antar-Modul)
+  // ===========================================================================
+  const reportPayload = useMemo(() => {
+    let headers: string[] = [];
+    let rows: (string | number)[][] = [];
+    let displayRows: React.ReactNode[][] | undefined = undefined;
+    let imageCells: TableImageCell[] = [];
+    let excelData: Record<string, any>[] = [];
+    let metrics: Array<{ label: string; value: string; sublabel?: string; color?: string }> = [];
+    let notes = '';
+    const orientation: 'portrait' | 'landscape' = activeOrientation;
+    const signatures: ReportSignatureEntry[] = activeSignatures;
 
     const targetInstFilter =
       selectedInstitutionId !== 'ALL'
@@ -1894,14 +2245,6 @@ export const ReportsModule: React.FC<ReportsModuleProps> = ({ onNavigate }) => {
           'Tujuan': facilityRequestData.recipientTitle,
           'Kepala SPPG': facilityRequestData.kepalaSppgName,
         }));
-
-        signatures = [
-          {
-            role: `Kepala SPPG ${facilityRequestData.sppgUnitName}`,
-            name: facilityRequestData.kepalaSppgName,
-            idNum: facilityRequestData.kepalaSppgNip || `SPPG-${sppgConfig.sppgId}`,
-          },
-        ];
 
         metrics = [
           {
@@ -2204,12 +2547,6 @@ export const ReportsModule: React.FC<ReportsModuleProps> = ({ onNavigate }) => {
           'Kesimpulan Menu MBG': organolepticData.kesimpulan,
         }));
 
-        signatures = [
-          { role: 'Driver / Pengirim SPPG', name: bastSheetsList[0]?.distributorName || distCoord.name, idNum: distCoord.idNum },
-          { role: 'Pemeriksa / PIC Sekolah', name: organolepticData.namaPemeriksa || 'PIC Sekolah', idNum: organolepticData.institutionId || '-' },
-          { role: `Mengetahui Kepala ${sppgConfig.sppgName}`, name: sppgConfig.headOfSppg, idNum: `SPPG-${sppgConfig.sppgId}` },
-        ];
-
         metrics = [
           {
             label: 'Nama Pemeriksa (PIC)',
@@ -2271,12 +2608,6 @@ export const ReportsModule: React.FC<ReportsModuleProps> = ({ onNavigate }) => {
           'Ket': r.ket || '-',
           'Kesimpulan Menu MBG': plogChecklistData.kesimpulan,
         }));
-
-        signatures = [
-          { role: 'Mengetahui (Head Chef / Pengolahan)', name: plogChecklistData.mengetahuiName, idNum: '-' },
-          { role: 'Pemeriksa (Khusus PLOG)', name: plogChecklistData.namaPemeriksa, idNum: '-' },
-          { role: `Kepala ${sppgConfig.sppgName}`, name: plogChecklistData.kepalaSppgName, idNum: `SPPG-${sppgConfig.sppgId}` },
-        ];
 
         metrics = [
           {
@@ -3255,7 +3586,7 @@ export const ReportsModule: React.FC<ReportsModuleProps> = ({ onNavigate }) => {
 
       // 15. RAB Bahan dan Operasional
       case 'rab': {
-        headers = ['No', 'Kode RAB', 'Tanggal Rencana', 'Kategori Pengeluaran', 'Uraian Kebutuhan', 'Volume', 'Satuan', 'Estimasi Harga', 'Total Anggaran', 'Realisasi PO', 'Status'];
+        headers = ['No', 'Kode RAB', 'Kategori Pengeluaran', 'Uraian Kebutuhan', 'Volume', 'Satuan', 'Estimasi Harga', 'Total Anggaran'];
         const periodRabs = rabItems.filter(r =>
           matchesReportPeriod(r.planDate, periodType, selectedDate, selectedMonth, startDate, endDate)
         );
@@ -3279,15 +3610,12 @@ export const ReportsModule: React.FC<ReportsModuleProps> = ({ onNavigate }) => {
         const baseRows = rabs.map((r, idx) => [
           idx + 1,
           r.budgetCode,
-          formatIndonesianDate(r.planDate),
           r.category,
           r.itemName,
           formatNumber(r.volume),
           r.unit,
           formatRupiah(r.unitPrice),
           formatRupiah(r.totalBudget),
-          formatRupiah(r.poCreatedAmount || 0),
-          r.status,
         ]);
 
         const rabSchema = dynamicFormSchemas.procurement_rab_form;
@@ -3301,15 +3629,12 @@ export const ReportsModule: React.FC<ReportsModuleProps> = ({ onNavigate }) => {
             {
               'No': idx + 1,
               'Kode RAB': r.budgetCode,
-              'Tanggal Rencana': r.planDate,
               'Kategori': r.category,
               'Item': r.itemName,
               'Volume': r.volume,
               'Satuan': r.unit,
               'Harga Satuan': r.unitPrice,
               'Total Anggaran': r.totalBudget,
-              'Realisasi PO': r.poCreatedAmount || 0,
-              'Status': r.status,
             },
             r
           )
@@ -3327,9 +3652,9 @@ export const ReportsModule: React.FC<ReportsModuleProps> = ({ onNavigate }) => {
         break;
       }
 
-      // 16. Purchase Order Harian
+      // 16. Purchase Order Bahan dan Operasional
       case 'purchase_order': {
-        headers = ['No', 'Nomor PO', 'Tanggal', 'Nama Rekanan Supplier', 'Item Bahan Pangan', 'Jumlah Pesan', 'Harga Satuan', 'Total Nilai PO', 'Status Pesanan'];
+        headers = ['No', 'Item Bahan Pangan', 'Jumlah Pesan', 'Harga Satuan', 'Total Nilai PO'];
         const periodPos = purchaseOrders.filter(p =>
           matchesReportPeriod(p.date, periodType, selectedDate, selectedMonth, startDate, endDate)
         );
@@ -3352,36 +3677,25 @@ export const ReportsModule: React.FC<ReportsModuleProps> = ({ onNavigate }) => {
 
         rows = pos.map((p, idx) => {
           const firstItem = p.items[0];
-          const matchedSupplier = masterSuppliers.find(
-            s => s.id === p.supplierId || s.name.toLowerCase() === p.supplierName.toLowerCase()
-          );
-          const supplierLabel = matchedSupplier?.contactPerson
-            ? `${p.supplierName} (${matchedSupplier.contactPerson})`
-            : p.supplierName;
           return [
             idx + 1,
-            p.poNumber,
-            formatIndonesianDate(p.date),
-            supplierLabel,
             p.items.map(i => `${i.itemName} (${i.quantity} ${i.unit})`).join(', ') || 'Bahan Pangan MBG',
             `${p.items.reduce((acc, i) => acc + i.quantity, 0)} ${firstItem?.unit || 'kg'}`,
             formatRupiah(firstItem?.unitPrice || 0),
             formatRupiah(p.totalAmount),
-            p.status,
           ];
         });
 
-        excelData = pos.map((p, idx) => ({
-          'No': idx + 1,
-          'Nomor PO': p.poNumber,
-          'Tanggal': p.date,
-          'Supplier': p.supplierName,
-          'Kontak': p.supplierContact,
-          'Item': p.items.map(i => `${i.itemName} (${i.quantity} ${i.unit})`).join('; '),
-          'Total Nilai': p.totalAmount,
-          'Status': p.status,
-          'Status QC': p.qcStatus,
-        }));
+        excelData = pos.map((p, idx) => {
+          const firstItem = p.items[0];
+          return {
+            'No': idx + 1,
+            'Item Bahan Pangan': p.items.map(i => `${i.itemName} (${i.quantity} ${i.unit})`).join('; ') || 'Bahan Pangan MBG',
+            'Jumlah Pesan': `${p.items.reduce((acc, i) => acc + i.quantity, 0)} ${firstItem?.unit || 'kg'}`,
+            'Harga Satuan': firstItem?.unitPrice || 0,
+            'Total Nilai PO': p.totalAmount,
+          };
+        });
 
         const totalPOAmount = pos.reduce((acc, p) => acc + p.totalAmount, 0);
         const completedPoCount = pos.filter(
@@ -3583,21 +3897,6 @@ export const ReportsModule: React.FC<ReportsModuleProps> = ({ onNavigate }) => {
           { label: 'Dipesan vs Diterima', value: `${formatNumber(totalOrdered)} / ${formatNumber(totalReceived)}`, sublabel: `Selisih: ${totalDiff > 0 ? '+' : ''}${totalDiff}`, color: 'text-emerald-700' },
           { label: 'Dokumentasi Foto QC', value: `${totalDocsCount} Foto`, sublabel: 'Multi-foto tersinkron dari PLOK', color: 'text-purple-700' },
           { label: 'Lolos Mutu Penuh', value: `${passedQcCount} / ${resolvedQcEntries.length} Item`, color: 'text-amber-700' },
-        ];
-
-        const aslapVolunteer = masterVolunteers.find(
-          v =>
-            v.isActive &&
-            (v.position.toLowerCase().includes('asisten lapangan') ||
-              v.position.toLowerCase().includes('aslap'))
-        );
-        signatures = [
-          {
-            heading: 'Mengetahui / Memeriksa,',
-            role: 'Asisten Lapangan',
-            name: aslapVolunteer?.name || 'M. Eka Gusti Agung Pratama',
-            idNum: aslapVolunteer?.code || `SPPG-${sppgConfig.sppgId}`,
-          },
         ];
 
         notes = 'Data bahan pangan, jumlah dipesan, jumlah diterima, dan dokumentasi multi-foto disinkronkan otomatis dari Tugas PLOK (Quality Control (QC)) serta diverifikasi oleh Asisten Lapangan.';
@@ -4052,6 +4351,8 @@ export const ReportsModule: React.FC<ReportsModuleProps> = ({ onNavigate }) => {
     foodCostReportData,
     foodWasteReportData,
     facilityRequestData,
+    activeOrientation,
+    activeSignatures,
   ]);
 
   // Filter Categories
@@ -4074,40 +4375,48 @@ export const ReportsModule: React.FC<ReportsModuleProps> = ({ onNavigate }) => {
       }
       return;
     }
+
+    const pdfCustomOptions = {
+      orientation: activeOrientation,
+      signatures: activeSignatures,
+      sppgId: sppgConfig.sppgId,
+      defaultCity: sppgConfig.district || 'Krejengan',
+    };
+
     if (activeReportKey === 'organoleptik_penerima') {
-      await exportOrganolepticChecklistPDF(organolepticData);
+      await exportOrganolepticChecklistPDF(organolepticData, pdfCustomOptions);
       return;
     }
     if (activeReportKey === 'checklist_organoleptik_plog') {
-      await exportOrganolepticChecklistPDF(plogChecklistData);
+      await exportOrganolepticChecklistPDF(plogChecklistData, pdfCustomOptions);
       return;
     }
     if (activeReportKey === 'organoleptik_plog') {
-      await exportPlogOrganolepticPDF(plogOrganolepticData);
+      await exportPlogOrganolepticPDF(plogOrganolepticData, pdfCustomOptions);
       return;
     }
     if (activeReportKey === 'suhu_makanan_pengolahan') {
-      await exportCookingFoodTempPDF(cookingFoodTempData);
+      await exportCookingFoodTempPDF(cookingFoodTempData, pdfCustomOptions);
       return;
     }
     if (activeReportKey === 'suhu_makanan_pemorsian') {
-      await exportPortioningFoodTempPDF(portioningFoodTempData);
+      await exportPortioningFoodTempPDF(portioningFoodTempData, pdfCustomOptions);
       return;
     }
     if (FACILITY_REPORT_UNIT_MAP[activeReportKey]) {
-      await exportRoomTempChecklistPDF(activeRoomTempDataset);
+      await exportRoomTempChecklistPDF(activeRoomTempDataset, pdfCustomOptions);
       return;
     }
     if (activeReportKey === 'food_cost') {
-      await exportFoodCostReportPDF(foodCostReportData);
+      await exportFoodCostReportPDF(foodCostReportData, pdfCustomOptions);
       return;
     }
     if (activeReportKey === 'informasi_gizi') {
-      await exportNutritionReportPDF(nutritionReportData);
+      await exportNutritionReportPDF(nutritionReportData, pdfCustomOptions);
       return;
     }
     if (activeReportKey === 'food_waste') {
-      await exportFoodWasteReportPDF(foodWasteReportData);
+      await exportFoodWasteReportPDF(foodWasteReportData, pdfCustomOptions);
       return;
     }
     if (activeReportKey === 'surat_tugas') {
@@ -4115,7 +4424,7 @@ export const ReportsModule: React.FC<ReportsModuleProps> = ({ onNavigate }) => {
       return;
     }
     if (activeReportKey === 'permohonan_fasilitas') {
-      await exportFacilityRequestPDF(facilityRequestData);
+      await exportFacilityRequestPDF(facilityRequestData, pdfCustomOptions);
       return;
     }
 
@@ -4129,12 +4438,20 @@ export const ReportsModule: React.FC<ReportsModuleProps> = ({ onNavigate }) => {
       sppgConfig,
       notes: reportPayload.notes,
       orientation: reportPayload.orientation,
-      metaFields: [
-        { label: 'No. Register', value: reportPayload.code },
-        { label: 'Periode', value: periodLabelString },
-        { label: 'Sumber Data', value: reportPayload.sourceData },
-        { label: 'ID SPPG', value: sppgConfig.sppgId },
-      ],
+      metaFields:
+        activeReportKey === 'purchase_order'
+          ? [
+              { label: 'No. Register', value: reportPayload.code },
+              { label: 'Pelaksanaan Distribusi', value: periodLabelString },
+              { label: 'Pesanan didatangkan', value: poArrivalDateLabel },
+              { label: 'Nama Menu', value: poDailyMenuLabel },
+            ]
+          : [
+              { label: 'No. Register', value: reportPayload.code },
+              { label: 'Periode', value: periodLabelString },
+              { label: 'Sumber Data', value: reportPayload.sourceData },
+              { label: 'ID SPPG', value: sppgConfig.sppgId },
+            ],
       signatures: reportPayload.signatures,
     });
   };
@@ -4151,10 +4468,8 @@ export const ReportsModule: React.FC<ReportsModuleProps> = ({ onNavigate }) => {
 
   return (
     <div className="space-y-6">
-      {/* Paksa Orientasi A4 Landscape saat mencetak laporan berformat Landscape */}
-      {reportPayload.orientation === 'landscape' && (
-        <style media="print">{`@page { size: A4 landscape; margin: 8mm; }`}</style>
-      )}
+      {/* Orientasi Halaman Cetak A4 (Portrait / Landscape) */}
+      <style media="print">{`@page { size: A4 ${activeOrientation}; margin: ${activeOrientation === 'landscape' ? '8mm' : '10mm'}; }`}</style>
 
       {/* Print-Only Header (tersembunyi di layar normal, tampil otomatis saat dicetak untuk laporan umum; dokumen ber-Kop BGN resmi menggunakan Kop BGN bawaan) */}
       {activeReportKey !== 'bast_distribusi' &&
@@ -4175,9 +4490,19 @@ export const ReportsModule: React.FC<ReportsModuleProps> = ({ onNavigate }) => {
             documentNumber={reportPayload.code}
             date={selectedDate}
           />
-          <div className="flex justify-between items-center text-xs text-slate-500 mb-4 pb-2 border-b border-slate-200">
-            <span>Periode Laporan: <strong>{periodLabelString}</strong></span>
-            <span>Sumber Integrasi: <strong>{reportPayload.sourceData}</strong></span>
+          <div className="flex flex-wrap justify-between items-center gap-2 text-xs text-slate-500 mb-4 pb-2 border-b border-slate-200">
+            <span>
+              {activeReportKey === 'purchase_order' ? 'Pelaksanaan Distribusi' : 'Periode Laporan'}:{' '}
+              <strong>{periodLabelString}</strong>
+            </span>
+            {activeReportKey === 'purchase_order' ? (
+              <>
+                <span>Pesanan didatangkan: <strong>{poArrivalDateLabel}</strong></span>
+                <span>Nama Menu: <strong>{poDailyMenuLabel}</strong></span>
+              </>
+            ) : (
+              <span>Sumber Integrasi: <strong>{reportPayload.sourceData}</strong></span>
+            )}
           </div>
         </div>
       )}
@@ -4218,7 +4543,13 @@ export const ReportsModule: React.FC<ReportsModuleProps> = ({ onNavigate }) => {
 
           <button
             type="button"
-            onClick={triggerPrint}
+            onClick={() =>
+              triggerPrint({
+                title: reportPayload.title,
+                fileName: `Laporan_${currentConfig.codePrefix}_SPPG_TMG2`,
+                orientation: activeOrientation,
+              })
+            }
             className="flex items-center gap-1.5 px-3.5 py-2 bg-[#1E3A8A] text-white hover:bg-blue-900 rounded-xl text-xs font-semibold transition-all duration-200 ease-in-out shadow-sm"
           >
             <Printer className="w-4 h-4" />
@@ -4477,6 +4808,202 @@ export const ReportsModule: React.FC<ReportsModuleProps> = ({ onNavigate }) => {
 
         {/* Paper Document Representation */}
         <div className="p-6 md:p-8 bg-white space-y-6 print:p-0 print:space-y-0">
+          {isOrientationAndParafEnabled && (
+            <div className="print:hidden bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-3">
+                  <div className="flex items-center gap-2">
+                    <RotateCw className="w-4 h-4 text-[#1E3A8A]" />
+                    <span className="text-xs font-bold text-slate-800 uppercase tracking-wide">
+                      Posisi Surat (Opsional):
+                    </span>
+                  </div>
+                  <div className="inline-flex rounded-lg bg-white p-0.5 border border-slate-300 shadow-2xs">
+                    {(['portrait', 'landscape'] as const).map(orient => (
+                      <button
+                        key={orient}
+                        type="button"
+                        onClick={() => handleSetReportOrientation(orient)}
+                        className={`px-3 py-1 rounded-md text-xs font-semibold capitalize transition cursor-pointer ${
+                          activeOrientation === orient
+                            ? 'bg-[#1E3A8A] text-white shadow-2xs'
+                            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                        }`}
+                      >
+                        {orient === 'portrait' ? 'Portrait (Tegak)' : 'Landscape (Mendatar)'}
+                      </button>
+                    ))}
+                  </div>
+                  {orientationOverrides[activeReportKey] && (
+                    <button
+                      type="button"
+                      onClick={handleResetReportOrientation}
+                      className="text-[11px] font-semibold text-blue-700 hover:underline cursor-pointer"
+                    >
+                      Reset Default ({currentConfig.defaultOrientation})
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-semibold text-slate-700">
+                    Kolom Paraf Pejabat: {activeSignatures.length} Pejabat
+                    {signatureOverrides[activeReportKey] ? ' (Custom)' : ''}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowParafEditor(v => !v)}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                      showParafEditor
+                        ? 'bg-slate-800 text-white'
+                        : 'bg-blue-900 text-white hover:bg-blue-800'
+                    }`}
+                  >
+                    <FileSignature className="w-3.5 h-3.5" />
+                    <span>{showParafEditor ? 'Tutup Editor Paraf Pejabat' : 'Edit Paraf Pejabat'}</span>
+                  </button>
+                </div>
+              </div>
+
+              {showParafEditor && (
+                <div className="pt-3 border-t border-slate-200 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h4 className="text-xs font-bold text-slate-800">
+                        Pengaturan Kolom Paraf &amp; Pengesahan Pejabat ({currentConfig.title})
+                      </h4>
+                      <p className="text-[11px] text-slate-500">
+                        Sesuaikan keterangan, jabatan, nama pejabat, NIP/ID, serta label kotak paraf sebelum mencetak atau mengunduh PDF.
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {activeSignatures.length < 4 && (
+                        <button
+                          type="button"
+                          onClick={handleAddSignatureSlot}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 text-xs font-semibold transition cursor-pointer"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          <span>Tambah Pejabat</span>
+                        </button>
+                      )}
+                      {signatureOverrides[activeReportKey] && (
+                        <button
+                          type="button"
+                          onClick={handleResetSignatures}
+                          className="px-2.5 py-1.5 rounded-lg bg-white text-blue-700 border border-blue-200 hover:bg-blue-50 text-xs font-semibold transition cursor-pointer"
+                        >
+                          Reset Default Pejabat
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div
+                    className={`grid gap-3 text-xs ${
+                      activeSignatures.length === 1
+                        ? 'grid-cols-1 md:grid-cols-2'
+                        : activeSignatures.length === 2
+                        ? 'grid-cols-1 md:grid-cols-2'
+                        : activeSignatures.length === 4
+                        ? 'grid-cols-1 md:grid-cols-2 xl:grid-cols-4'
+                        : 'grid-cols-1 md:grid-cols-3'
+                    }`}
+                  >
+                    {activeSignatures.map((sig, idx) => (
+                      <div
+                        key={`paraf-edit-${idx}`}
+                        className="p-3 bg-white border border-slate-200 rounded-xl space-y-2 shadow-2xs"
+                      >
+                        <div className="flex items-center justify-between border-b border-slate-100 pb-1.5">
+                          <span className="text-[11px] font-bold uppercase text-slate-700">
+                            Pejabat #{idx + 1}
+                          </span>
+                          {activeSignatures.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveSignatureSlot(idx)}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] text-rose-600 hover:bg-rose-50 font-semibold cursor-pointer"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                              <span>Hapus</span>
+                            </button>
+                          )}
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-600 mb-0.5">
+                            Keterangan / Tempat &amp; Tanggal
+                          </label>
+                          <input
+                            type="text"
+                            value={sig.heading ?? ''}
+                            onChange={e => handleUpdateSignatureField(idx, 'heading', e.target.value)}
+                            placeholder="Mengetahui / Memeriksa,"
+                            className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-slate-800"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-600 mb-0.5">
+                            Jabatan Pejabat
+                          </label>
+                          <input
+                            type="text"
+                            value={sig.role}
+                            onChange={e => handleUpdateSignatureField(idx, 'role', e.target.value)}
+                            placeholder="Jabatan..."
+                            className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 font-semibold"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-600 mb-0.5">
+                            Nama Pejabat
+                          </label>
+                          <input
+                            type="text"
+                            value={sig.name}
+                            onChange={e => handleUpdateSignatureField(idx, 'name', e.target.value)}
+                            placeholder="Nama lengkap..."
+                            className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-slate-900 font-medium"
+                          />
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2">
+                          <div>
+                            <label className="block text-[11px] font-semibold text-slate-600 mb-0.5">
+                              NIP / ID
+                            </label>
+                            <input
+                              type="text"
+                              value={sig.idNum ?? ''}
+                              onChange={e => handleUpdateSignatureField(idx, 'idNum', e.target.value)}
+                              placeholder="NIP / ID..."
+                              className="w-full px-2 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 font-mono"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-semibold text-slate-600 mb-0.5">
+                              Label Paraf
+                            </label>
+                            <input
+                              type="text"
+                              value={sig.parafLabel ?? 'Paraf'}
+                              onChange={e => handleUpdateSignatureField(idx, 'parafLabel', e.target.value)}
+                              placeholder="Paraf"
+                              className="w-full px-2 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-slate-800"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
           {activeReportKey === 'bast_distribusi' ? (
             <div className="space-y-5">
               {/* Control Bar Khusus Surat BAST Harian (Tersembunyi saat Cetak) */}
@@ -5450,10 +5977,13 @@ export const ReportsModule: React.FC<ReportsModuleProps> = ({ onNavigate }) => {
               </div>
 
               {/* Lembar Surat Resmi PERMOHONAN PERBAIKAN/PENAMBAHAN FASILITAS SPPG */}
-              <div className="max-w-4xl mx-auto">
+              <div className={activeOrientation === 'portrait' ? 'max-w-4xl mx-auto' : 'w-full'}>
                 <FacilityRequestLetterSheet
                   data={facilityRequestData}
                   onPreviewPhoto={setPreviewPhoto}
+                  signatures={activeSignatures}
+                  defaultCity={sppgConfig.district || 'Krejengan'}
+                  fallbackSppgId={sppgConfig.sppgId}
                 />
               </div>
             </div>
@@ -5674,8 +6204,13 @@ export const ReportsModule: React.FC<ReportsModuleProps> = ({ onNavigate }) => {
               </div>
 
               {/* Lembar Surat Resmi CHECKLIST UJI ORGANOLEPTIK */}
-              <div className="max-w-4xl mx-auto">
-                <OrganolepticChecklistSheet data={organolepticData} />
+              <div className={activeOrientation === 'portrait' ? 'max-w-4xl mx-auto' : 'w-full'}>
+                <OrganolepticChecklistSheet
+                  data={organolepticData}
+                  signatures={activeSignatures}
+                  defaultCity={sppgConfig.district || 'Krejengan'}
+                  fallbackSppgId={sppgConfig.sppgId}
+                />
               </div>
             </div>
           ) : activeReportKey === 'checklist_organoleptik_plog' ? (
@@ -5924,8 +6459,13 @@ export const ReportsModule: React.FC<ReportsModuleProps> = ({ onNavigate }) => {
               </div>
 
               {/* Lembar Surat Resmi CHECKLIST UJI ORGANOLEPTIK PLOG (KHUSUS PLOG) */}
-              <div className="max-w-4xl mx-auto">
-                <OrganolepticChecklistSheet data={plogChecklistData} />
+              <div className={activeOrientation === 'portrait' ? 'max-w-4xl mx-auto' : 'w-full'}>
+                <OrganolepticChecklistSheet
+                  data={plogChecklistData}
+                  signatures={activeSignatures}
+                  defaultCity={sppgConfig.district || 'Krejengan'}
+                  fallbackSppgId={sppgConfig.sppgId}
+                />
               </div>
             </div>
           ) : activeReportKey === 'organoleptik_plog' ? (
@@ -6360,10 +6900,13 @@ export const ReportsModule: React.FC<ReportsModuleProps> = ({ onNavigate }) => {
               </div>
 
               {/* Lembar Surat Resmi PEMERIKSAAN MAKANAN */}
-              <div className="max-w-4xl mx-auto">
+              <div className={activeOrientation === 'portrait' ? 'max-w-4xl mx-auto' : 'w-full'}>
                 <PlogOrganolepticSheet
                   data={plogOrganolepticData}
                   onPreviewPhoto={setPreviewPhoto}
+                  signatures={activeSignatures}
+                  defaultCity={sppgConfig.district || 'Krejengan'}
+                  fallbackSppgId={sppgConfig.sppgId}
                 />
               </div>
             </div>
@@ -6405,10 +6948,13 @@ export const ReportsModule: React.FC<ReportsModuleProps> = ({ onNavigate }) => {
               </div>
 
               {/* Lembar Surat Resmi PEMANTAUAN SUHU MAKANAN PENGOLAHAN & CCP */}
-              <div className="w-full">
+              <div className={activeOrientation === 'portrait' ? 'max-w-4xl mx-auto' : 'w-full'}>
                 <CookingFoodTempSheet
                   data={cookingFoodTempData}
                   onPreviewPhoto={setPreviewPhoto}
+                  signatures={activeSignatures}
+                  defaultCity={sppgConfig.district || 'Krejengan'}
+                  fallbackSppgId={sppgConfig.sppgId}
                 />
               </div>
             </div>
@@ -6445,10 +6991,13 @@ export const ReportsModule: React.FC<ReportsModuleProps> = ({ onNavigate }) => {
               </div>
 
               {/* Lembar Surat Resmi PEMANTAUAN STANDAR PORSI & SUHU MAKANAN PEMORSIAN */}
-              <div className="w-full">
+              <div className={activeOrientation === 'portrait' ? 'max-w-4xl mx-auto' : 'w-full'}>
                 <PortioningFoodTempSheet
                   data={portioningFoodTempData}
                   onPreviewPhoto={setPreviewPhoto}
+                  signatures={activeSignatures}
+                  defaultCity={sppgConfig.district || 'Krejengan'}
+                  fallbackSppgId={sppgConfig.sppgId}
                 />
               </div>
             </div>
@@ -6537,10 +7086,13 @@ export const ReportsModule: React.FC<ReportsModuleProps> = ({ onNavigate }) => {
               </div>
 
               {/* Lembar Checklist Landscape Resmi */}
-              <div className="w-full">
+              <div className={activeOrientation === 'portrait' ? 'max-w-4xl mx-auto' : 'w-full'}>
                 <RoomTempChecklistSheet
                   data={activeRoomTempDataset}
                   onPreviewPhoto={setPreviewPhoto}
+                  signatures={activeSignatures}
+                  defaultCity={sppgConfig.district || 'Krejengan'}
+                  fallbackSppgId={sppgConfig.sppgId}
                 />
               </div>
             </div>
@@ -6569,10 +7121,13 @@ export const ReportsModule: React.FC<ReportsModuleProps> = ({ onNavigate }) => {
               </div>
 
               {/* Lembar Surat Resmi LAPORAN FOOD COST (Landscape) */}
-              <div className="w-full">
+              <div className={activeOrientation === 'portrait' ? 'max-w-4xl mx-auto' : 'w-full'}>
                 <FoodCostReportSheet
                   data={foodCostReportData}
                   onPreviewPhoto={setPreviewPhoto}
+                  signatures={activeSignatures}
+                  defaultCity={sppgConfig.district || 'Krejengan'}
+                  fallbackSppgId={sppgConfig.sppgId}
                 />
               </div>
             </div>
@@ -6601,8 +7156,13 @@ export const ReportsModule: React.FC<ReportsModuleProps> = ({ onNavigate }) => {
               </div>
 
               {/* Lembar Surat Resmi LAPORAN PERHITUNGAN NILAI GIZI (BGN) */}
-              <div className="w-full">
-                <NutritionReportSheet data={nutritionReportData} />
+              <div className={activeOrientation === 'portrait' ? 'max-w-4xl mx-auto' : 'w-full'}>
+                <NutritionReportSheet
+                  data={nutritionReportData}
+                  signatures={activeSignatures}
+                  defaultCity={sppgConfig.district || 'Krejengan'}
+                  fallbackSppgId={sppgConfig.sppgId}
+                />
               </div>
             </div>
           ) : activeReportKey === 'food_waste' ? (
@@ -6680,15 +7240,24 @@ export const ReportsModule: React.FC<ReportsModuleProps> = ({ onNavigate }) => {
               </div>
 
               {/* Lembar Surat Resmi ANALISIS SISA MAKANAN (FOOD WASTE) */}
-              <div className="w-full">
+              <div className={activeOrientation === 'portrait' ? 'max-w-4xl mx-auto' : 'w-full'}>
                 <FoodWasteReportSheet
                   data={foodWasteReportData}
                   onPreviewPhoto={setPreviewPhoto}
+                  signatures={activeSignatures}
+                  defaultCity={sppgConfig.district || 'Krejengan'}
+                  fallbackSppgId={sppgConfig.sppgId}
                 />
               </div>
             </div>
           ) : (
-            <div className="p-6 bg-white border border-slate-200 rounded-xl shadow-xs relative">
+            <div
+              className={`p-6 bg-white border border-slate-200 rounded-xl shadow-xs relative ${
+                isOrientationAndParafEnabled && activeOrientation === 'portrait'
+                  ? 'max-w-4xl mx-auto'
+                  : 'w-full'
+              }`}
+            >
             <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-blue-900 via-amber-500 to-blue-900 rounded-t-xl" />
             
             {/* Kop Surat Header with Dual Logos */}
@@ -6729,8 +7298,18 @@ export const ReportsModule: React.FC<ReportsModuleProps> = ({ onNavigate }) => {
                 Nomor: <span className="font-mono font-semibold text-slate-700">{reportPayload.code}</span>
               </p>
               <p className="text-xs text-slate-600 font-medium">
-                Pelaksanaan: {periodLabelString}
+                {activeReportKey === 'purchase_order' ? 'Pelaksanaan Distribusi' : 'Pelaksanaan'}: {periodLabelString}
               </p>
+              {activeReportKey === 'purchase_order' && (
+                <>
+                  <p className="text-xs text-slate-600 font-medium mt-0.5">
+                    Pesanan didatangkan: <span className="font-semibold text-slate-800">{poArrivalDateLabel}</span>
+                  </p>
+                  <p className="text-xs text-slate-700 font-medium mt-0.5">
+                    Nama Menu: <span className="font-semibold text-slate-900">{poDailyMenuLabel}</span>
+                  </p>
+                </>
+              )}
             </div>
 
             {/* Dokumentasi Foto Porsi Kecil & Besar Otomatis dari Divisi Pemorsian (Khusus Laporan Flyer Menu) */}
@@ -6862,36 +7441,45 @@ export const ReportsModule: React.FC<ReportsModuleProps> = ({ onNavigate }) => {
             )}
 
             {/* Legalization & Signatures */}
-            <div
-              className={`mt-8 pt-6 border-t border-slate-200 grid gap-6 text-center text-xs ${
-                reportPayload.signatures.length === 1
-                  ? 'grid-cols-1 max-w-xs ml-auto'
-                  : reportPayload.signatures.length === 2
-                  ? 'grid-cols-1 md:grid-cols-2'
-                  : 'grid-cols-1 md:grid-cols-3'
-              }`}
-            >
-              {reportPayload.signatures.map((sig, idx) => (
-                <div key={idx} className="flex flex-col items-center justify-between h-36 p-3 bg-slate-50/50 rounded-xl border border-dashed border-slate-300">
-                  <div>
-                    <span className="text-slate-500 block">
-                      {sig.heading ||
-                        (idx === reportPayload.signatures.length - 1
-                          ? `${sppgConfig.district}, ${formatIndonesianDate(selectedDate)}`
-                          : 'Mengetahui / Memeriksa,')}
-                    </span>
-                    <strong className="text-slate-800 block mt-0.5">{sig.role}</strong>
-                  </div>
+            {isOrientationAndParafEnabled ? (
+              <OfficialSignatureGrid
+                signatures={reportPayload.signatures}
+                defaultLocationDate={`${sppgConfig.district || 'Krejengan'}, ${formatIndonesianDate(selectedDate)}`}
+                fallbackSppgId={sppgConfig.sppgId}
+                variant="card"
+              />
+            ) : (
+              <div
+                className={`mt-8 pt-6 border-t border-slate-200 grid gap-6 text-center text-xs ${
+                  reportPayload.signatures.length === 1
+                    ? 'grid-cols-1 max-w-xs ml-auto'
+                    : reportPayload.signatures.length === 2
+                    ? 'grid-cols-1 md:grid-cols-2'
+                    : 'grid-cols-1 md:grid-cols-3'
+                }`}
+              >
+                {reportPayload.signatures.map((sig, idx) => (
+                  <div key={idx} className="flex flex-col items-center justify-between h-36 p-3 bg-slate-50/50 rounded-xl border border-dashed border-slate-300">
+                    <div>
+                      <span className="text-slate-500 block">
+                        {sig.heading ||
+                          (idx === reportPayload.signatures.length - 1
+                            ? `${sppgConfig.district}, ${formatIndonesianDate(selectedDate)}`
+                            : 'Mengetahui / Memeriksa,')}
+                      </span>
+                      <strong className="text-slate-800 block mt-0.5">{sig.role}</strong>
+                    </div>
 
-                  <div>
-                    <strong className="text-slate-900 block underline font-bold">{sig.name}</strong>
-                    <span className="text-slate-500 font-mono text-[11px] block mt-0.5">
-                      {sig.idNum ? `NIP/ID: ${sig.idNum}` : `ID: SPPG-${sppgConfig.sppgId}`}
-                    </span>
+                    <div>
+                      <strong className="text-slate-900 block underline font-bold">{sig.name}</strong>
+                      <span className="text-slate-500 font-mono text-[11px] block mt-0.5">
+                        {sig.idNum ? `NIP/ID: ${sig.idNum}` : `ID: SPPG-${sppgConfig.sppgId}`}
+                      </span>
+                    </div>
                   </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
 
             {/* Footer Watermark / Legal disclaimer */}
             <div className="mt-6 pt-3 border-t border-slate-100 flex items-center justify-between text-[10px] text-slate-400">
@@ -6975,7 +7563,13 @@ export const ReportsModule: React.FC<ReportsModuleProps> = ({ onNavigate }) => {
           aria-label={`Pratinjau Cetak: ${reportPayload.title}`}
           className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 lg:p-6 bg-slate-900/75 backdrop-blur-xs animate-in fade-in duration-150 overflow-hidden print:static print:inset-auto print:bg-white print:p-0 print:block print:overflow-visible"
         >
-          <div className="bg-white rounded-xl sm:rounded-2xl shadow-2xl max-w-5xl w-full max-h-[calc(100dvh-1rem)] sm:max-h-[92dvh] flex flex-col overflow-hidden border border-slate-200 print:max-w-full print:max-h-none print:overflow-visible print:shadow-none print:border-none print:rounded-none print:block">
+          <div
+            className={`bg-white rounded-xl sm:rounded-2xl shadow-2xl w-full max-h-[calc(100dvh-1rem)] sm:max-h-[92dvh] flex flex-col overflow-hidden border border-slate-200 print:max-w-full print:max-h-none print:overflow-visible print:shadow-none print:border-none print:rounded-none print:block ${
+              isOrientationAndParafEnabled && activeOrientation === 'landscape'
+                ? 'max-w-6xl'
+                : 'max-w-5xl'
+            }`}
+          >
             {/* Modal Header */}
             <div className="shrink-0 px-3.5 py-3 sm:px-6 sm:py-4 bg-slate-900 text-white flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-800 print:hidden">
               <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
@@ -7001,7 +7595,13 @@ export const ReportsModule: React.FC<ReportsModuleProps> = ({ onNavigate }) => {
                 </button>
                 <button
                   type="button"
-                  onClick={triggerPrint}
+                  onClick={() =>
+                    triggerPrint({
+                      title: reportPayload.title,
+                      fileName: `Laporan_${currentConfig.codePrefix}_SPPG_TMG2`,
+                      orientation: activeOrientation,
+                    })
+                  }
                   className="px-2.5 sm:px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-medium flex items-center gap-1.5 transition cursor-pointer"
                 >
                   <Printer className="w-3.5 h-3.5" />
@@ -7041,61 +7641,97 @@ export const ReportsModule: React.FC<ReportsModuleProps> = ({ onNavigate }) => {
                 <FacilityRequestLetterSheet
                   data={facilityRequestData}
                   onPreviewPhoto={setPreviewPhoto}
-                  className="max-w-4xl w-full border-slate-300 shadow-md"
+                  signatures={activeSignatures}
+                  defaultCity={sppgConfig.district || 'Krejengan'}
+                  fallbackSppgId={sppgConfig.sppgId}
+                  className={`${activeOrientation === 'portrait' ? 'max-w-4xl' : 'max-w-6xl'} w-full border-slate-300 shadow-md`}
                 />
               ) : activeReportKey === 'organoleptik_penerima' ? (
                 <OrganolepticChecklistSheet
                   data={organolepticData}
-                  className="max-w-4xl w-full border-slate-300 shadow-md"
+                  signatures={activeSignatures}
+                  defaultCity={sppgConfig.district || 'Krejengan'}
+                  fallbackSppgId={sppgConfig.sppgId}
+                  className={`${activeOrientation === 'portrait' ? 'max-w-4xl' : 'max-w-6xl'} w-full border-slate-300 shadow-md`}
                 />
               ) : activeReportKey === 'checklist_organoleptik_plog' ? (
                 <OrganolepticChecklistSheet
                   data={plogChecklistData}
-                  className="max-w-4xl w-full border-slate-300 shadow-md"
+                  signatures={activeSignatures}
+                  defaultCity={sppgConfig.district || 'Krejengan'}
+                  fallbackSppgId={sppgConfig.sppgId}
+                  className={`${activeOrientation === 'portrait' ? 'max-w-4xl' : 'max-w-6xl'} w-full border-slate-300 shadow-md`}
                 />
               ) : activeReportKey === 'organoleptik_plog' ? (
                 <PlogOrganolepticSheet
                   data={plogOrganolepticData}
                   onPreviewPhoto={setPreviewPhoto}
-                  className="max-w-4xl w-full border-slate-300 shadow-md"
+                  signatures={activeSignatures}
+                  defaultCity={sppgConfig.district || 'Krejengan'}
+                  fallbackSppgId={sppgConfig.sppgId}
+                  className={`${activeOrientation === 'portrait' ? 'max-w-4xl' : 'max-w-6xl'} w-full border-slate-300 shadow-md`}
                 />
               ) : activeReportKey === 'suhu_makanan_pengolahan' ? (
                 <CookingFoodTempSheet
                   data={cookingFoodTempData}
                   onPreviewPhoto={setPreviewPhoto}
-                  className="max-w-6xl w-full border-slate-300 shadow-md"
+                  signatures={activeSignatures}
+                  defaultCity={sppgConfig.district || 'Krejengan'}
+                  fallbackSppgId={sppgConfig.sppgId}
+                  className={`${activeOrientation === 'portrait' ? 'max-w-4xl' : 'max-w-6xl'} w-full border-slate-300 shadow-md`}
                 />
               ) : activeReportKey === 'suhu_makanan_pemorsian' ? (
                 <PortioningFoodTempSheet
                   data={portioningFoodTempData}
                   onPreviewPhoto={setPreviewPhoto}
-                  className="max-w-6xl w-full border-slate-300 shadow-md"
+                  signatures={activeSignatures}
+                  defaultCity={sppgConfig.district || 'Krejengan'}
+                  fallbackSppgId={sppgConfig.sppgId}
+                  className={`${activeOrientation === 'portrait' ? 'max-w-4xl' : 'max-w-6xl'} w-full border-slate-300 shadow-md`}
                 />
               ) : FACILITY_REPORT_UNIT_MAP[activeReportKey] ? (
                 <RoomTempChecklistSheet
                   data={activeRoomTempDataset}
                   onPreviewPhoto={setPreviewPhoto}
-                  className="max-w-6xl w-full border-slate-300 shadow-md"
+                  signatures={activeSignatures}
+                  defaultCity={sppgConfig.district || 'Krejengan'}
+                  fallbackSppgId={sppgConfig.sppgId}
+                  className={`${activeOrientation === 'portrait' ? 'max-w-4xl' : 'max-w-6xl'} w-full border-slate-300 shadow-md`}
                 />
               ) : activeReportKey === 'food_cost' ? (
                 <FoodCostReportSheet
                   data={foodCostReportData}
                   onPreviewPhoto={setPreviewPhoto}
-                  className="max-w-6xl w-full border-slate-300 shadow-md"
+                  signatures={activeSignatures}
+                  defaultCity={sppgConfig.district || 'Krejengan'}
+                  fallbackSppgId={sppgConfig.sppgId}
+                  className={`${activeOrientation === 'portrait' ? 'max-w-4xl' : 'max-w-6xl'} w-full border-slate-300 shadow-md`}
                 />
               ) : activeReportKey === 'informasi_gizi' ? (
                 <NutritionReportSheet
                   data={nutritionReportData}
-                  className="max-w-6xl w-full border-slate-300 shadow-md"
+                  signatures={activeSignatures}
+                  defaultCity={sppgConfig.district || 'Krejengan'}
+                  fallbackSppgId={sppgConfig.sppgId}
+                  className={`${activeOrientation === 'portrait' ? 'max-w-4xl' : 'max-w-6xl'} w-full border-slate-300 shadow-md`}
                 />
               ) : activeReportKey === 'food_waste' ? (
                 <FoodWasteReportSheet
                   data={foodWasteReportData}
                   onPreviewPhoto={setPreviewPhoto}
-                  className="max-w-6xl w-full border-slate-300 shadow-md"
+                  signatures={activeSignatures}
+                  defaultCity={sppgConfig.district || 'Krejengan'}
+                  fallbackSppgId={sppgConfig.sppgId}
+                  className={`${activeOrientation === 'portrait' ? 'max-w-4xl' : 'max-w-6xl'} w-full border-slate-300 shadow-md`}
                 />
               ) : (
-                <div className="bg-white p-8 rounded-lg shadow-md max-w-4xl w-full border border-slate-300 text-xs">
+                <div
+                  className={`bg-white p-8 rounded-lg shadow-md w-full border border-slate-300 text-xs ${
+                    isOrientationAndParafEnabled && activeOrientation === 'landscape'
+                      ? 'max-w-6xl'
+                      : 'max-w-4xl'
+                  }`}
+                >
                   {/* Kop Surat */}
                   <div className="flex items-center justify-between pb-4 border-b-2 border-slate-900 mb-4">
                     <SPPGLogo size="md" />
@@ -7111,7 +7747,19 @@ export const ReportsModule: React.FC<ReportsModuleProps> = ({ onNavigate }) => {
                   <div className="text-center my-4">
                     <h3 className="font-bold text-sm text-slate-900 uppercase">{reportPayload.title}</h3>
                     <p className="text-[11px] text-slate-500 font-mono">No: {reportPayload.code}</p>
-                    <p className="text-[11px] text-slate-600">Pelaksanaan: {periodLabelString}</p>
+                    <p className="text-[11px] text-slate-600">
+                      {activeReportKey === 'purchase_order' ? 'Pelaksanaan Distribusi' : 'Pelaksanaan'}: {periodLabelString}
+                    </p>
+                    {activeReportKey === 'purchase_order' && (
+                      <>
+                        <p className="text-[11px] text-slate-600 mt-0.5">
+                          Pesanan didatangkan: <span className="font-semibold text-slate-800">{poArrivalDateLabel}</span>
+                        </p>
+                        <p className="text-[11px] text-slate-700 mt-0.5">
+                          Nama Menu: <span className="font-semibold text-slate-900">{poDailyMenuLabel}</span>
+                        </p>
+                      </>
+                    )}
                   </div>
 
                   {activeReportKey === 'flyer_menu' && (
@@ -7173,33 +7821,42 @@ export const ReportsModule: React.FC<ReportsModuleProps> = ({ onNavigate }) => {
                   )}
 
                   {/* Signatures */}
-                  <div
-                    className={`grid gap-4 pt-6 mt-6 border-t border-slate-200 text-center text-[11px] ${
-                      reportPayload.signatures.length === 1
-                        ? 'grid-cols-1 max-w-xs ml-auto'
-                        : reportPayload.signatures.length === 2
-                        ? 'grid-cols-2'
-                        : 'grid-cols-3'
-                    }`}
-                  >
-                    {reportPayload.signatures.map((sig, sIdx) => (
-                      <div key={sIdx} className="space-y-12">
-                        <div>
-                          <span className="block text-slate-500 text-[10px]">
-                            {sig.heading ||
-                              (sIdx === reportPayload.signatures.length - 1
-                                ? `${sppgConfig.district}, ${formatIndonesianDate(selectedDate)}`
-                                : 'Mengetahui / Memeriksa,')}
-                          </span>
-                          <span className="block text-slate-700 font-semibold">{sig.role}</span>
+                  {isOrientationAndParafEnabled ? (
+                    <OfficialSignatureGrid
+                      signatures={reportPayload.signatures}
+                      defaultLocationDate={`${sppgConfig.district || 'Krejengan'}, ${formatIndonesianDate(selectedDate)}`}
+                      fallbackSppgId={sppgConfig.sppgId}
+                      variant="card"
+                    />
+                  ) : (
+                    <div
+                      className={`grid gap-4 pt-6 mt-6 border-t border-slate-200 text-center text-[11px] ${
+                        reportPayload.signatures.length === 1
+                          ? 'grid-cols-1 max-w-xs ml-auto'
+                          : reportPayload.signatures.length === 2
+                          ? 'grid-cols-2'
+                          : 'grid-cols-3'
+                      }`}
+                    >
+                      {reportPayload.signatures.map((sig, sIdx) => (
+                        <div key={sIdx} className="space-y-12">
+                          <div>
+                            <span className="block text-slate-500 text-[10px]">
+                              {sig.heading ||
+                                (sIdx === reportPayload.signatures.length - 1
+                                  ? `${sppgConfig.district}, ${formatIndonesianDate(selectedDate)}`
+                                  : 'Mengetahui / Memeriksa,')}
+                            </span>
+                            <span className="block text-slate-700 font-semibold">{sig.role}</span>
+                          </div>
+                          <div>
+                            <strong className="block underline text-slate-900">{sig.name}</strong>
+                            <span className="text-[10px] text-slate-400 font-mono">{sig.idNum || sppgConfig.sppgId}</span>
+                          </div>
                         </div>
-                        <div>
-                          <strong className="block underline text-slate-900">{sig.name}</strong>
-                          <span className="text-[10px] text-slate-400 font-mono">{sig.idNum || sppgConfig.sppgId}</span>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
             </div>

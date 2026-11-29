@@ -4,7 +4,7 @@ import {
   getDefaultDivisionOfficerName,
   getDivisionOfficerSelectOptions,
 } from '../../lib/volunteerUtils';
-import { PrintHeader } from '../common/PrintHeader';
+import { PrintableSection } from '../common/PrintableSection';
 import { Modal } from '../common/Modal';
 import { ClassicTimeInput } from '../common/ClassicTimeInput';
 import { NumericInput } from '../common/NumericInput';
@@ -1392,16 +1392,25 @@ export const ProductionModule: React.FC = () => {
     </div>
   );
 
+  const handlePrintActiveDivision = () => {
+    const titleByTab: Record<typeof activeTab, string> = {
+      prep: 'Laporan Inspeksi Bahan Rusak, Suhu Ruang & Pendingin — Divisi Persiapan',
+      cooking: 'Laporan Pengolahan Item Menu, Suhu Ruang & Pendingin — Divisi Pengolahan',
+      portioning: 'Laporan Gramasi, Suhu Pemorsian & Pendingin — Divisi Pemorsian',
+      distribution: 'Laporan Distribusi Makanan, Pengembalian Ompreng & Log BBM — Divisi Distribusi',
+      washing: 'Laporan Audit Food Waste & Sterilisasi — Divisi Cuci Ompreng',
+    };
+    const resolvedTitle = titleByTab[activeTab] || 'Laporan Operasional Tugas Divisi SPPG';
+    triggerPrint({
+      targetSelector: '#print-production-active-section',
+      title: resolvedTitle,
+      fileName: `Cetak_Divisi_${activeTab}`,
+      orientation: 'landscape',
+    });
+  };
+
   return (
     <div className="space-y-6">
-      {/* Print-only Header */}
-      <div className="hidden print:block">
-        <PrintHeader
-          title="LEMBAR KENDALI TUGAS DIVISI DAN PRODUKSI DAPUR MBG"
-          subtitle="Divisi Persiapan, Pengolahan, Pemorsian, Distribusi & Cuci Ompreng (Sanitasi Food Waste)"
-          docNumber="BAP-PROD/SPPG-TMG2/2026/XI/009"
-        />
-      </div>
 
       {/* Compact Header Bar */}
       <div className="bg-white dark:bg-slate-900 px-5 py-4 rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -1425,7 +1434,7 @@ export const ProductionModule: React.FC = () => {
           )}
           <button
             type="button"
-            onClick={triggerPrint}
+            onClick={handlePrintActiveDivision}
             className="inline-flex items-center gap-2 px-3.5 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-bold transition-all duration-200 ease-in-out shadow-xs"
           >
             <Printer className="w-4 h-4" />
@@ -1563,8 +1572,19 @@ export const ProductionModule: React.FC = () => {
             </div>
           </div>
 
-          {/* Damaged Materials Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-stretch">
+          <PrintableSection
+            id="print-production-active-section"
+            title="Laporan Inspeksi Bahan Rusak, Suhu Ruang & Pendingin — Divisi Persiapan"
+            subtitle={
+              prepRecords[0]
+                ? `Tanggal: ${formatIndonesianDate(prepRecords[0].date)} • Pukul ${prepRecords[0].time} • Petugas: ${prepRecords[0].officerName}`
+                : 'Standar CCP & Log Pemeriksaan Divisi Persiapan'
+            }
+            docNumber="BAP-PREP/SPPG-TMG2"
+            className="space-y-6"
+          >
+            {/* Damaged Materials Cards */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-stretch">
             {prepRecords[0] && (
               <>
                 {/* Damaged Veg */}
@@ -1771,6 +1791,7 @@ export const ProductionModule: React.FC = () => {
               })}
             </div>
           </div>
+          </PrintableSection>
         </div>
       )}
 
@@ -1825,7 +1846,13 @@ export const ProductionModule: React.FC = () => {
             </div>
 
             {activeCooking && (
-              <>
+              <PrintableSection
+                id="print-production-active-section"
+                title="Laporan Pengolahan Item Menu, Suhu Ruang & Pendingin — Divisi Pengolahan"
+                subtitle={`Menu: ${linkedMenu ? `${linkedMenu.menuCode} (${linkedMenu.dayName})` : 'Menu Harian'} • Tanggal Olah: ${formatIndonesianDate(activeCooking.date)} Pukul ${activeCooking.time} • Petugas: ${activeCooking.officerName}`}
+                docNumber="BAP-COOK/SPPG-TMG2"
+                className="space-y-6"
+              >
                 {/* Banner Sinkronisasi Menu PLOG */}
                 <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-gradient-to-r from-amber-50 to-sky-50 dark:from-amber-950/30 dark:to-sky-950/30 p-4 rounded-xl border border-amber-200/80 dark:border-amber-800/50">
                   <div className="space-y-1">
@@ -1971,7 +1998,7 @@ export const ProductionModule: React.FC = () => {
                   onOpenInputModal={() => openEditCookingModal(activeCooking)}
                   onUploadError={handleUploadError}
                 />
-              </>
+              </PrintableSection>
             )}
           </div>
         );
@@ -2016,6 +2043,13 @@ export const ProductionModule: React.FC = () => {
 
           {/* Gramasi & Ompreng Photos */}
           {portioningRecords[0] && (
+            <PrintableSection
+              id="print-production-active-section"
+              title="Laporan Standar Gramasi, Suhu Pemorsian & Pendingin — Divisi Pemorsian"
+              subtitle={`Tanggal: ${formatIndonesianDate(portioningRecords[0].date)} • Waktu Pemorsian: ${portioningRecords[0].portioningTime} • Petugas: ${portioningRecords[0].officerName}`}
+              docNumber="BAP-PORSI/SPPG-TMG2"
+              className="space-y-6"
+            >
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch">
               {/* Porsi Kecil */}
               <div className="bg-white dark:bg-slate-900 p-5 rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-sm hover:-translate-y-0.5 hover:shadow-md transition-all duration-200 ease-out flex flex-col justify-between h-full">
@@ -2161,11 +2195,8 @@ export const ProductionModule: React.FC = () => {
                 </div>
               </div>
             </div>
-          )}
 
-          {/* Holding & Portioning Temps */}
-          {portioningRecords[0] && (
-            <>
+            {/* Holding & Portioning Temps */}
               <div className="bg-slate-50 dark:bg-slate-900/60 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-4">
                 <div className="flex items-center justify-between flex-wrap gap-2">
                   <span className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider">
@@ -2208,7 +2239,7 @@ export const ProductionModule: React.FC = () => {
                 onOpenInputModal={() => openEditPortioningModal(portioningRecords[0])}
                 onUploadError={handleUploadError}
               />
-            </>
+            </PrintableSection>
           )}
         </div>
       )}
@@ -2258,6 +2289,13 @@ export const ProductionModule: React.FC = () => {
           </div>
 
           {/* Section 1: Pengiriman ke Lembaga & BAST */}
+          <PrintableSection
+            id="print-production-active-section"
+            title="Laporan Distribusi Makanan, Pengembalian Ompreng & Log BBM — Divisi Distribusi"
+            subtitle={`Total Rute Pengiriman: ${distributionDeliveries.length} Lembaga • Log Pengembalian: ${omprengReturns.length} • Log BBM: ${fuelLogs.length} Transaksi`}
+            docNumber="BAP-DIST/SPPG-TMG2"
+            className="space-y-6"
+          >
           <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-xs">
             <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
               <div className="flex items-center gap-2 font-bold text-sm text-slate-900 dark:text-white">
@@ -2496,6 +2534,7 @@ export const ProductionModule: React.FC = () => {
               </div>
             </div>
           </div>
+          </PrintableSection>
         </div>
       )}
 
@@ -2525,6 +2564,17 @@ export const ProductionModule: React.FC = () => {
             </button>
           </div>
 
+          <PrintableSection
+            id="print-production-active-section"
+            title="Laporan Audit Food Waste & Sterilisasi — Divisi Cuci Ompreng"
+            subtitle={
+              washingWasteRecords[0]
+                ? `Audit Terakhir: ${washingWasteRecords[0].date} (${washingWasteRecords[0].time}) • Petugas: ${washingWasteRecords[0].officerName}`
+                : 'Audit Limbah Makanan & Program Zero Waste SPPG'
+            }
+            docNumber="BAP-WASH/SPPG-TMG2"
+            className="space-y-6"
+          >
           {/* Latest Day Waste Breakdown Card */}
           {washingWasteRecords[0] && (
             <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs space-y-4">
@@ -2725,7 +2775,7 @@ export const ProductionModule: React.FC = () => {
                     <th className="py-2.5 px-4 text-right">Total Limbah</th>
                     <th className="py-2.5 px-4">Evaluasi / Alasan</th>
                     <th className="py-2.5 px-4">Foto Sisa Makanan</th>
-                    <th className="py-2.5 px-4 text-center">Aksi</th>
+                    <th className="py-2.5 px-4 text-center print:hidden">Aksi</th>
                     {getCustomTableFields(dynamicFormSchemas.production_waste_form).map(cf => (
                       <th key={cf.id} className="py-2.5 px-4 whitespace-nowrap">
                         {cf.label}
@@ -2787,7 +2837,7 @@ export const ProductionModule: React.FC = () => {
                             <span className="text-[11px] italic text-slate-400">Belum ada foto</span>
                           )}
                         </td>
-                        <td className="py-2.5 px-4 text-center">
+                        <td className="py-2.5 px-4 text-center print:hidden">
                           <button
                             type="button"
                             onClick={() => handleOpenEditWasteModal(w)}
@@ -2868,6 +2918,7 @@ export const ProductionModule: React.FC = () => {
               </table>
             </div>
           </div>
+          </PrintableSection>
         </div>
       )}
 

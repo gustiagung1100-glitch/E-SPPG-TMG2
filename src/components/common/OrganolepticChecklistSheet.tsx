@@ -2,7 +2,13 @@ import React from 'react';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { BGNLogo } from './OfficialLogos';
-import { formatIndonesianDate, parseLocalDate } from '../../lib/exportUtils';
+import { OfficialSignatureGrid } from './OfficialSignatureGrid';
+import {
+  drawPdfSignaturesSection,
+  formatIndonesianDate,
+  parseLocalDate,
+  ReportSignatureEntry,
+} from '../../lib/exportUtils';
 import { resolveMenuGrammages } from '../../lib/plogData';
 import {
   BeneficiaryAttendanceLog,
@@ -437,7 +443,10 @@ export function resolvePlogChecklistAutoFields(
 export const OrganolepticChecklistSheet: React.FC<{
   data: OrganolepticChecklistData;
   className?: string;
-}> = ({ data, className = '' }) => {
+  signatures?: ReportSignatureEntry[];
+  defaultCity?: string;
+  fallbackSppgId?: string;
+}> = ({ data, className = '', signatures, defaultCity, fallbackSppgId }) => {
   return (
     <div
       className={`bg-white text-black p-6 sm:p-10 rounded-xl border border-slate-200 shadow-sm print:shadow-none print:border-none print:p-4 print:rounded-none font-serif leading-snug ${className}`}
@@ -617,32 +626,53 @@ export const OrganolepticChecklistSheet: React.FC<{
         </div>
       </div>
 
-      {/* TANDA TANGAN (Sesuai Format Gambar: Kiri Mengetahui, Tengah Bawah Kepala SPPG, Kanan Pemeriksa) */}
-      <div className="mt-6 pt-2 grid grid-cols-12 text-[11.5px] sm:text-[12.5px] text-black font-serif">
-        {/* Kiri: Mengetahui (Ahli Gizi / Nutrisionis) */}
-        <div className="col-span-4 flex flex-col justify-between min-h-[125px]">
-          <p>Mengetahui,</p>
-          <div className="h-14" />
-          <p className="font-semibold">{data.mengetahuiName}</p>
-        </div>
-
-        {/* Tengah Bawah: Kepala SPPG */}
-        <div className="col-span-4 flex flex-col items-center justify-end text-center pt-16">
-          <p className="font-bold">Kepala SPPG</p>
-          <div className="h-16" />
-          <p className="font-semibold">{data.kepalaSppgName}</p>
-        </div>
-
-        {/* Kanan: Kota, Tanggal & Pemeriksa (PIC Sekolah) */}
-        <div className="col-span-4 flex flex-col items-start pl-4 sm:pl-8 justify-between min-h-[125px]">
-          <div>
-            <p>{data.cityDateLabel}</p>
-            <p>Pemeriksa,</p>
+      {/* TANDA TANGAN & KOLOM PARAF PEJABAT */}
+      {signatures && signatures.length > 0 ? (
+        <OfficialSignatureGrid
+          signatures={signatures}
+          defaultLocationDate={defaultCity || data.cityDateLabel}
+          fallbackSppgId={fallbackSppgId}
+          variant="formal"
+        />
+      ) : (
+        <div className="mt-6 pt-2 grid grid-cols-12 text-[11.5px] sm:text-[12.5px] text-black font-serif">
+          {/* Kiri: Mengetahui (Ahli Gizi / Nutrisionis) */}
+          <div className="col-span-4 flex flex-col items-start justify-between min-h-[145px]">
+            <p>Mengetahui,</p>
+            <div className="my-2 w-28 h-14 border border-dashed border-slate-500 print:border-black rounded p-1 flex items-start">
+              <span className="text-[8.5px] font-sans uppercase tracking-wider text-slate-500 print:text-black font-semibold">
+                Paraf
+              </span>
+            </div>
+            <p className="font-semibold">{data.mengetahuiName}</p>
           </div>
-          <div className="h-14" />
-          <p className="font-semibold">{data.namaPemeriksa}</p>
+
+          {/* Tengah Bawah: Kepala SPPG */}
+          <div className="col-span-4 flex flex-col items-center justify-end text-center pt-10">
+            <p className="font-bold">Kepala SPPG</p>
+            <div className="my-2 w-28 h-14 border border-dashed border-slate-500 print:border-black rounded p-1 flex items-start">
+              <span className="text-[8.5px] font-sans uppercase tracking-wider text-slate-500 print:text-black font-semibold">
+                Paraf
+              </span>
+            </div>
+            <p className="font-semibold">{data.kepalaSppgName}</p>
+          </div>
+
+          {/* Kanan: Kota, Tanggal & Pemeriksa (PIC Sekolah) */}
+          <div className="col-span-4 flex flex-col items-start pl-4 sm:pl-8 justify-between min-h-[145px]">
+            <div>
+              <p>{data.cityDateLabel}</p>
+              <p>Pemeriksa,</p>
+            </div>
+            <div className="my-2 w-28 h-14 border border-dashed border-slate-500 print:border-black rounded p-1 flex items-start">
+              <span className="text-[8.5px] font-sans uppercase tracking-wider text-slate-500 print:text-black font-semibold">
+                Paraf
+              </span>
+            </div>
+            <p className="font-semibold">{data.namaPemeriksa}</p>
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 };
@@ -672,16 +702,27 @@ async function loadImageAsDataUrl(url: string): Promise<string | null> {
   });
 }
 
-export async function exportOrganolepticChecklistPDF(data: OrganolepticChecklistData) {
+export async function exportOrganolepticChecklistPDF(
+  data: OrganolepticChecklistData,
+  options?: {
+    orientation?: 'portrait' | 'landscape';
+    signatures?: ReportSignatureEntry[];
+    sppgId?: string;
+    defaultCity?: string;
+  }
+) {
+  const orientation = options?.orientation || 'portrait';
   const doc = new jsPDF({
-    orientation: 'portrait',
+    orientation,
     unit: 'mm',
     format: 'a4',
   });
 
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
   const left = 16;
-  const right = 194;
-  const pageCenterX = 105;
+  const right = pageWidth - 16;
+  const pageCenterX = pageWidth / 2;
 
   const logoDataUrl = await loadImageAsDataUrl(
     '/assets/aistudio/Badan_Gizi_Nasional__BGN__Logo_-_Colored_-_zonalogo.com_5e10d066.png'
@@ -773,6 +814,9 @@ export async function exportOrganolepticChecklistPDF(data: OrganolepticChecklist
     },
   ]);
 
+  const scale = (pageWidth - left * 2) / 178;
+  const cw = (val: number) => Number((val * scale).toFixed(2));
+
   autoTable(doc, {
     startY: y + 2,
     margin: { left, right: 16 },
@@ -819,19 +863,23 @@ export async function exportOrganolepticChecklistPDF(data: OrganolepticChecklist
       lineWidth: 0.25,
     },
     columnStyles: {
-      0: { cellWidth: 10, halign: 'center' },
-      1: { cellWidth: 46, halign: 'left' },
-      2: { cellWidth: 13, halign: 'center' },
-      3: { cellWidth: 13, halign: 'center' },
-      4: { cellWidth: 13, halign: 'center' },
-      5: { cellWidth: 14, halign: 'center' },
-      6: { cellWidth: 43, halign: 'center' },
-      7: { cellWidth: 26, halign: 'left' },
+      0: { cellWidth: cw(10), halign: 'center' },
+      1: { cellWidth: cw(46), halign: 'left' },
+      2: { cellWidth: cw(13), halign: 'center' },
+      3: { cellWidth: cw(13), halign: 'center' },
+      4: { cellWidth: cw(13), halign: 'center' },
+      5: { cellWidth: cw(14), halign: 'center' },
+      6: { cellWidth: cw(43), halign: 'center' },
+      7: { cellWidth: cw(26), halign: 'left' },
     },
   });
 
   const finalY = (doc as any).lastAutoTable?.finalY || y + 75;
   let ny = finalY + 6;
+  if (ny > pageHeight - 60) {
+    doc.addPage();
+    ny = 20;
+  }
 
   // CATATAN & SKOR
   doc.setFont('times', 'bold');
@@ -871,32 +919,57 @@ export async function exportOrganolepticChecklistPDF(data: OrganolepticChecklist
     ny += 4.3;
   });
 
-  // TANDA TANGAN
-  let sigY = ny + 6;
-  if (sigY > 245) {
-    doc.addPage();
-    sigY = 25;
+  // TANDA TANGAN & KOLOM PARAF PEJABAT
+  const sigStartY = ny + 6;
+  if (options?.signatures && options.signatures.length > 0) {
+    drawPdfSignaturesSection(doc, options.signatures, {
+      startY: sigStartY,
+      leftMargin: left,
+      rightMargin: 16,
+      sppgId: options.sppgId,
+      defaultCity: options.defaultCity,
+    });
+  } else {
+    let sigY = sigStartY;
+    if (sigY + 52 > pageHeight - 10) {
+      doc.addPage();
+      sigY = 22;
+    }
+
+    const drawBox = (x: number, yBox: number) => {
+      doc.setDrawColor(148, 163, 184);
+      doc.setLineWidth(0.25);
+      doc.rect(x, yBox, 28, 12, 'S');
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(6);
+      doc.setTextColor(100, 116, 139);
+      doc.text('Paraf', x + 1.5, yBox + 3.2);
+      doc.setTextColor(0, 0, 0);
+      doc.setFont('times', 'normal');
+      doc.setFontSize(10);
+    };
+
+    doc.setFont('times', 'normal');
+    doc.setFontSize(10);
+    doc.text('Mengetahui,', left, sigY);
+    drawBox(left, sigY + 6.5);
+    doc.setFont('times', 'bold');
+    doc.text(data.mengetahuiName, left, sigY + 24);
+
+    const rightSigX = right - 54;
+    doc.setFont('times', 'normal');
+    doc.text(data.cityDateLabel, rightSigX, sigY);
+    doc.text('Pemeriksa,', rightSigX, sigY + 4.5);
+    drawBox(rightSigX, sigY + 6.5);
+    doc.setFont('times', 'bold');
+    doc.text(data.namaPemeriksa, rightSigX, sigY + 24);
+
+    doc.setFont('times', 'bold');
+    doc.text('Kepala SPPG', pageCenterX, sigY + 28, { align: 'center' });
+    drawBox(pageCenterX - 14, sigY + 30.5);
+    doc.setFont('times', 'bold');
+    doc.text(data.kepalaSppgName, pageCenterX, sigY + 48, { align: 'center' });
   }
-
-  doc.setFont('times', 'normal');
-  doc.setFontSize(10);
-  // Kiri: Mengetahui
-  doc.text('Mengetahui,', left, sigY);
-  doc.setFont('times', 'bold');
-  doc.text(data.mengetahuiName, left, sigY + 24);
-
-  // Kanan: Kota, Tanggal & Pemeriksa
-  const rightSigX = 138;
-  doc.setFont('times', 'normal');
-  doc.text(data.cityDateLabel, rightSigX, sigY);
-  doc.text('Pemeriksa,', rightSigX, sigY + 5);
-  doc.setFont('times', 'bold');
-  doc.text(data.namaPemeriksa, rightSigX, sigY + 24);
-
-  // Tengah Bawah: Kepala SPPG
-  doc.setFont('times', 'bold');
-  doc.text('Kepala SPPG', pageCenterX, sigY + 28, { align: 'center' });
-  doc.text(data.kepalaSppgName, pageCenterX, sigY + 49, { align: 'center' });
 
   const safePlace = data.tempatPemeriksaan.replace(/[^a-zA-Z0-9]+/g, '_');
   const prefix = data.fileNamePrefix || 'Checklist_Uji_Organoleptik';

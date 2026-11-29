@@ -3,7 +3,13 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { Plus, RotateCcw, Split, Trash2 } from 'lucide-react';
 import { BGNLogo } from './OfficialLogos';
-import { dispatchPrintToast, parseLocalDate } from '../../lib/exportUtils';
+import { OfficialSignatureGrid } from './OfficialSignatureGrid';
+import {
+  dispatchPrintToast,
+  drawPdfSignaturesSection,
+  parseLocalDate,
+  ReportSignatureEntry,
+} from '../../lib/exportUtils';
 import { MenuItem, RecipeIngredient, SPPGConfig } from '../../types';
 
 export interface NutritionIngredientRow {
@@ -511,6 +517,9 @@ interface NutritionReportSheetProps {
   ) => void;
   onAddIngredientRow?: (menuId: string, defaultMenuName?: string) => void;
   onDeleteIngredientRow?: (menuId: string, ingredientId: string) => void;
+  signatures?: ReportSignatureEntry[];
+  defaultCity?: string;
+  fallbackSppgId?: string;
 }
 
 export const NutritionReportSheet: React.FC<NutritionReportSheetProps> = ({
@@ -526,6 +535,9 @@ export const NutritionReportSheet: React.FC<NutritionReportSheetProps> = ({
   onUpdateIngredientWeight,
   onAddIngredientRow,
   onDeleteIngredientRow,
+  signatures,
+  defaultCity,
+  fallbackSppgId,
 }) => {
   const showSmall = data.portionFilter !== 'besar';
   const showLarge = data.portionFilter !== 'kecil';
@@ -1087,6 +1099,15 @@ export const NutritionReportSheet: React.FC<NutritionReportSheetProps> = ({
           </tbody>
         </table>
       </div>
+
+      {signatures && signatures.length > 0 && (
+        <OfficialSignatureGrid
+          signatures={signatures}
+          defaultLocationDate={defaultCity}
+          fallbackSppgId={fallbackSppgId}
+          variant="formal"
+        />
+      )}
     </div>
   );
 };
@@ -1116,9 +1137,18 @@ async function loadLogoPng(src: string): Promise<string | null> {
   });
 }
 
-export async function exportNutritionReportPDF(data: NutritionReportData): Promise<void> {
+export async function exportNutritionReportPDF(
+  data: NutritionReportData,
+  options?: {
+    orientation?: 'portrait' | 'landscape';
+    signatures?: ReportSignatureEntry[];
+    sppgId?: string;
+    defaultCity?: string;
+  }
+): Promise<void> {
+  const orientation = options?.orientation || 'landscape';
   const doc = new jsPDF({
-    orientation: 'landscape',
+    orientation,
     unit: 'mm',
     format: 'a4',
   });
@@ -1374,6 +1404,9 @@ export async function exportNutritionReportPDF(data: NutritionReportData): Promi
     body.push(totalRow);
   });
 
+  const bodyFontSize = orientation === 'portrait' ? (showSmall && showLarge ? 5.2 : 6.2) : 6.8;
+  const bodyCellPadding = orientation === 'portrait' ? 0.65 : 1;
+
   autoTable(doc, {
     startY: 32,
     margin: { left, right: 10 },
@@ -1382,21 +1415,32 @@ export async function exportNutritionReportPDF(data: NutritionReportData): Promi
     body,
     styles: {
       font: 'helvetica',
-      fontSize: 6.8,
+      fontSize: bodyFontSize,
       textColor: [0, 0, 0],
       lineColor: [0, 0, 0],
       lineWidth: 0.2,
-      cellPadding: 1,
+      cellPadding: bodyCellPadding,
       valign: 'middle',
     },
     headStyles: {
       textColor: [0, 0, 0],
       fontStyle: 'bold',
-      fontSize: 6.8,
+      fontSize: bodyFontSize,
       halign: 'center',
       valign: 'middle',
     },
   });
+
+  if (options?.signatures && options.signatures.length > 0) {
+    const finalY = ((doc as any).lastAutoTable?.finalY || 120) + 6;
+    drawPdfSignaturesSection(doc, options.signatures, {
+      startY: finalY,
+      leftMargin: left,
+      rightMargin: 10,
+      sppgId: options.sppgId,
+      defaultCity: options.defaultCity,
+    });
+  }
 
   const outName = `Laporan_Perhitungan_Nilai_Gizi_SPPG_TMG2_${new Date().toISOString().slice(0, 10)}.pdf`;
   doc.save(outName);
