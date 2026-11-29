@@ -55,6 +55,16 @@ import {
   exportSuratTugasPDF,
 } from '../common/SuratTugasSheet';
 import {
+  FacilityRequestLetterSheet,
+  FacilityRepairRow,
+  FacilityAdditionRow,
+  FACILITY_URGENCY_LEVELS,
+  resolveFacilityRequestAutoFields,
+  resolveFacilityDocumentationPhoto,
+  exportFacilityRequestPDF,
+} from '../common/FacilityRequestLetterSheet';
+import { processFacilityImageUpload } from '../common/FacilityTempUploadSection';
+import {
   RoomTempChecklistSheet,
   RoomTempChecklistData,
   resolveRoomTempChecklistData,
@@ -203,7 +213,7 @@ export const REPORT_CONFIGS: ReportMetaConfig[] = [
     category: 'Gizi & Menu',
     codePrefix: 'GIZI-AKG',
     description: 'Laporan Perhitungan Nilai Gizi BGN per hari, hidangan, dan bahan makanan untuk Porsi Kecil & Porsi Besar (Berat, Energi, Protein, Lemak, KH, Serat & TOTAL).',
-    sourceModule: 'Modul Perencanaan Menu & Gizi PLOG (menuId, bahan)',
+    sourceModule: 'Tugas PLOG (menuId, bahan)',
     defaultOrientation: 'landscape',
     approverRole: 'Nutrisionis / Ahli Gizi SPPG',
   },
@@ -407,7 +417,7 @@ export const REPORT_CONFIGS: ReportMetaConfig[] = [
     category: 'Operasional & Rantai Pasok',
     codePrefix: 'QC-INSPECT',
     description: 'Laporan Quality Control (QC) bahan pangan & operasional: jumlah dipesan, diterima, selisih, grade mutu, suhu datang, status QC, dan dokumentasi multi-foto sinkron PLOK.',
-    sourceModule: 'Modul PLOK (Quality Control & Stok Gudang)',
+    sourceModule: 'Tugas PLOK (Quality Control & Stok Gudang)',
     defaultOrientation: 'landscape',
     approverRole: 'Asisten Lapangan',
   },
@@ -442,6 +452,16 @@ export const REPORT_CONFIGS: ReportMetaConfig[] = [
     sourceModule: 'Buku Kas & Keuangan (txId, poId, rabId)',
     defaultOrientation: 'landscape',
     approverRole: 'Pengawas Keuangan & Kepala SPPG',
+  },
+  {
+    key: 'permohonan_fasilitas',
+    title: 'Surat Permohonan Perbaikan/Penambahan Fasilitas SPPG',
+    category: 'Keuangan & Tata Usaha',
+    codePrefix: 'SRT-FAS',
+    description: 'Surat resmi permohonan perbaikan dan/atau penambahan fasilitas operasional SPPG kepada Ketua/Pengurus Mitra Yayasan.',
+    sourceModule: 'Tata Usaha & Pengaturan SPPG (sppgConfig, outgoingDocuments)',
+    defaultOrientation: 'portrait',
+    approverRole: 'Kepala SPPG & Mitra Yayasan',
   },
   {
     key: 'status_gizi_who',
@@ -570,6 +590,7 @@ export const ReportsModule: React.FC<ReportsModuleProps> = ({ onNavigate }) => {
     menuItems,
     menuIngredientsMap,
     inventory,
+    facilityInventoryItems,
     stockMutations,
     masterUnits,
     purchaseOrders,
@@ -680,6 +701,19 @@ export const ReportsModule: React.FC<ReportsModuleProps> = ({ onNavigate }) => {
   const [stSelectedDocId, setStSelectedDocId] = useState<string>('AUTO');
   const [showStEditor, setShowStEditor] = useState<boolean>(false);
   const [stOverrides, setStOverrides] = useState<Partial<SuratTugasData>>({});
+
+  // Surat Permohonan Perbaikan/Penambahan Fasilitas SPPG controls
+  const [facReqBlankMode, setFacReqBlankMode] = useState<boolean>(false);
+  const [showFacReqEditor, setShowFacReqEditor] = useState<boolean>(false);
+  const [facReqNumberOverride, setFacReqNumberOverride] = useState<string>('');
+  const [facReqLampiranOverride, setFacReqLampiranOverride] = useState<string>('');
+  const [facReqPerihalOverride, setFacReqPerihalOverride] = useState<string>('');
+  const [facReqRecipientOverride, setFacReqRecipientOverride] = useState<string>('');
+  const [facReqPlaceDateOverride, setFacReqPlaceDateOverride] = useState<string>('');
+  const [facReqKepalaOverride, setFacReqKepalaOverride] = useState<string>('');
+  const [facReqNipOverride, setFacReqNipOverride] = useState<string>('');
+  const [facReqRepairRows, setFacReqRepairRows] = useState<FacilityRepairRow[] | null>(null);
+  const [facReqAdditionRows, setFacReqAdditionRows] = useState<FacilityAdditionRow[] | null>(null);
 
   // Suhu & Kelembapan Ruangan notes per tanggal (Ruang Pengolahan, Ruang Pemorsian, Gudang Basah, Gudang Kering)
   const [roomTempNotesByDate, setRoomTempNotesByDate] = useState<Record<string, string>>({});
@@ -876,6 +910,61 @@ export const ReportsModule: React.FC<ReportsModuleProps> = ({ onNavigate }) => {
     stSelectedVolunteerId,
     stSelectedDocId,
     stOverrides,
+  ]);
+
+  // Auto-resolved Surat Permohonan Perbaikan/Penambahan Fasilitas SPPG
+  const facilityRequestData = useMemo(() => {
+    return resolveFacilityRequestAutoFields({
+      sppgConfig,
+      outgoingDocuments,
+      facilityInventoryItems,
+      prepRecords,
+      cookingRecords,
+      portioningRecords,
+      washingWasteRecords,
+      distributionDeliveries,
+      omprengReturns,
+      fuelLogs,
+      stockMutations,
+      qualityControlRecords,
+      date: selectedDate,
+      blankMode: facReqBlankMode,
+      overrides: {
+        letterNumber: facReqNumberOverride || undefined,
+        lampiran: facReqLampiranOverride || undefined,
+        perihal: facReqPerihalOverride || undefined,
+        recipientTitle: facReqRecipientOverride || undefined,
+        placeDateLabel: facReqPlaceDateOverride || undefined,
+        kepalaSppgName: facReqKepalaOverride || undefined,
+        kepalaSppgNip: facReqNipOverride || undefined,
+        repairRows: facReqRepairRows || undefined,
+        additionRows: facReqAdditionRows || undefined,
+      },
+    });
+  }, [
+    sppgConfig,
+    outgoingDocuments,
+    facilityInventoryItems,
+    prepRecords,
+    cookingRecords,
+    portioningRecords,
+    washingWasteRecords,
+    distributionDeliveries,
+    omprengReturns,
+    fuelLogs,
+    stockMutations,
+    qualityControlRecords,
+    selectedDate,
+    facReqBlankMode,
+    facReqNumberOverride,
+    facReqLampiranOverride,
+    facReqPerihalOverride,
+    facReqRecipientOverride,
+    facReqPlaceDateOverride,
+    facReqKepalaOverride,
+    facReqNipOverride,
+    facReqRepairRows,
+    facReqAdditionRows,
   ]);
 
   // Auto-resolved Kombinasi Pemeriksaan Makanan + Organoleptik PLOG (Menu Basah & Menu Kering)
@@ -1766,6 +1855,82 @@ export const ReportsModule: React.FC<ReportsModuleProps> = ({ onNavigate }) => {
           { label: 'Pejabat Pengesah', value: sppgConfig.headOfSppg, color: 'text-slate-700' },
         ];
         notes = 'Surat Tugas ditarik otomatis dari Modul Administrasi Surat dan diperkaya dengan divisi serta jabatan dari Master Data Relawan.';
+        break;
+      }
+
+      // 2B. Surat Permohonan Perbaikan/Penambahan Fasilitas SPPG
+      case 'permohonan_fasilitas': {
+        headers = ['Bagian', 'No', 'Nama Fasilitas', 'Kondisi / Jumlah', 'Usulan Perbaikan / Alasan Kebutuhan', 'Tingkat Urgensitas', 'Dokumentasi'];
+        const repairMapped = facilityRequestData.repairRows.map((r, idx) => ({
+          group: 'A. Perbaikan Fasilitas',
+          no: idx + 1,
+          name: r.namaFasilitas || '-',
+          col3: r.kondisiKerusakan || '-',
+          col4: r.usulanPerbaikan || '-',
+          col5: r.tingkatUrgensitas || '-',
+          col6: r.photoUrl ? r.photoSource || 'Foto Terlampir' : '-',
+        }));
+        const additionMapped = facilityRequestData.additionRows.map((r, idx) => ({
+          group: 'B. Penambahan Fasilitas',
+          no: idx + 1,
+          name: r.namaFasilitas || '-',
+          col3: r.jumlah || '-',
+          col4: r.alasanKebutuhan || '-',
+          col5: r.tingkatUrgensitas || '-',
+          col6: r.photoUrl ? r.photoSource || 'Foto Terlampir' : '-',
+        }));
+        const combined = [...repairMapped, ...additionMapped];
+
+        rows = combined.map(item => [item.group, item.no, item.name, item.col3, item.col4, item.col5, item.col6]);
+        excelData = combined.map(item => ({
+          'Bagian': item.group,
+          'No': item.no,
+          'Nama Fasilitas': item.name,
+          'Kondisi/Kerusakan atau Jumlah': item.col3,
+          'Usulan Perbaikan atau Alasan/Kebutuhan': item.col4,
+          'Tingkat Urgensitas': item.col5,
+          'Dokumentasi': item.col6,
+          'Nomor Surat': facilityRequestData.letterNumber,
+          'Tujuan': facilityRequestData.recipientTitle,
+          'Kepala SPPG': facilityRequestData.kepalaSppgName,
+        }));
+
+        signatures = [
+          {
+            role: `Kepala SPPG ${facilityRequestData.sppgUnitName}`,
+            name: facilityRequestData.kepalaSppgName,
+            idNum: facilityRequestData.kepalaSppgNip || `SPPG-${sppgConfig.sppgId}`,
+          },
+        ];
+
+        metrics = [
+          {
+            label: 'Nomor Surat',
+            value: facilityRequestData.letterNumber,
+            sublabel: `Lampiran: ${facilityRequestData.lampiran}`,
+            color: 'text-blue-700',
+          },
+          {
+            label: 'Perbaikan Fasilitas (A)',
+            value: `${facilityRequestData.repairRows.filter(r => r.namaFasilitas.trim() !== '').length} Item`,
+            sublabel: 'Daftar usulan perbaikan',
+            color: 'text-amber-700',
+          },
+          {
+            label: 'Penambahan Fasilitas (B)',
+            value: `${facilityRequestData.additionRows.filter(r => r.namaFasilitas.trim() !== '').length} Item`,
+            sublabel: 'Daftar usulan pengadaan',
+            color: 'text-emerald-700',
+          },
+          {
+            label: 'Tujuan Surat',
+            value: facilityRequestData.recipientTitle,
+            sublabel: facilityRequestData.placeDateLabel,
+            color: 'text-purple-700',
+          },
+        ];
+        notes =
+          'Surat Permohonan Perbaikan dan/atau Penambahan Fasilitas SPPG dilengkapi tingkat urgensitas dan dokumentasi foto item barang yang diambil otomatis dari Modul Inventaris & Fasilitas serta modul operasional.';
         break;
       }
 
@@ -3435,7 +3600,7 @@ export const ReportsModule: React.FC<ReportsModuleProps> = ({ onNavigate }) => {
           },
         ];
 
-        notes = 'Data bahan pangan, jumlah dipesan, jumlah diterima, dan dokumentasi multi-foto disinkronkan otomatis dari Modul PLOK (Quality Control (QC) & Stok Gudang) serta diverifikasi oleh Asisten Lapangan.';
+        notes = 'Data bahan pangan, jumlah dipesan, jumlah diterima, dan dokumentasi multi-foto disinkronkan otomatis dari Tugas PLOK (Quality Control (QC)) serta diverifikasi oleh Asisten Lapangan.';
         break;
       }
 
@@ -3886,6 +4051,7 @@ export const ReportsModule: React.FC<ReportsModuleProps> = ({ onNavigate }) => {
     activeRoomTempDataset,
     foodCostReportData,
     foodWasteReportData,
+    facilityRequestData,
   ]);
 
   // Filter Categories
@@ -3948,6 +4114,10 @@ export const ReportsModule: React.FC<ReportsModuleProps> = ({ onNavigate }) => {
       await exportSuratTugasPDF(suratTugasData);
       return;
     }
+    if (activeReportKey === 'permohonan_fasilitas') {
+      await exportFacilityRequestPDF(facilityRequestData);
+      return;
+    }
 
     await exportTableToPDF({
       title: reportPayload.title,
@@ -3989,6 +4159,7 @@ export const ReportsModule: React.FC<ReportsModuleProps> = ({ onNavigate }) => {
       {/* Print-Only Header (tersembunyi di layar normal, tampil otomatis saat dicetak untuk laporan umum; dokumen ber-Kop BGN resmi menggunakan Kop BGN bawaan) */}
       {activeReportKey !== 'bast_distribusi' &&
         activeReportKey !== 'surat_tugas' &&
+        activeReportKey !== 'permohonan_fasilitas' &&
         activeReportKey !== 'organoleptik_penerima' &&
         activeReportKey !== 'checklist_organoleptik_plog' &&
         activeReportKey !== 'organoleptik_plog' &&
@@ -4027,7 +4198,7 @@ export const ReportsModule: React.FC<ReportsModuleProps> = ({ onNavigate }) => {
           </div>
           <h1 className="text-xl font-extrabold text-slate-900 tracking-tight flex items-center gap-2">
             <Printer className="w-5 h-5 text-[#1E3A8A]" />
-            Pusat Laporan &amp; Cetak Resmi SPPG
+            Cetak Laporan
           </h1>
           <p className="text-xs text-slate-600 mt-0.5">
             Pusat administrasi {REPORT_CONFIGS.length} laporan resmi operasional pemenuhan gizi, terhubung otomatis ke relasi ID unik antar-modul dengan pratinjau dan pengesahan sah.
@@ -4640,6 +4811,650 @@ export const ReportsModule: React.FC<ReportsModuleProps> = ({ onNavigate }) => {
               {/* Lembar Surat Resmi SURAT TUGAS PERJALANAN KENDARAAN OPERASIONAL */}
               <div className="max-w-4xl mx-auto">
                 <SuratTugasSheet data={suratTugasData} />
+              </div>
+            </div>
+          ) : activeReportKey === 'permohonan_fasilitas' ? (
+            <div className="space-y-4">
+              {/* Control Bar Surat Permohonan Perbaikan/Penambahan Fasilitas SPPG (Tersembunyi saat Cetak) */}
+              <div className="print:hidden bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wide">
+                      Format Surat: Permohonan Perbaikan / Penambahan Fasilitas SPPG
+                    </h3>
+                    <p className="text-[11px] text-slate-500 mt-0.5">
+                      Kop surat SPPG, nama yayasan mitra, Kepala SPPG, serta foto dokumentasi item barang ditarik otomatis dari Modul Inventaris &amp; Fasilitas dan catatan operasional. Anda dapat menyesuaikan isi tabel A &amp; B atau memakai Mode Blanko Kosong sebelum cetak/PDF.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const docSources = {
+                          facilityInventoryItems,
+                          prepRecords,
+                          cookingRecords,
+                          portioningRecords,
+                          washingWasteRecords,
+                          distributionDeliveries,
+                          omprengReturns,
+                          fuelLogs,
+                          stockMutations,
+                          qualityControlRecords,
+                        };
+                        const repairs = facilityInventoryItems
+                          .filter(f => f.needsRepairQuantity > 0)
+                          .map(f => {
+                            const autoDoc = !f.photoUrl ? resolveFacilityDocumentationPhoto(f.name, docSources) : {};
+                            return {
+                              namaFasilitas: `${f.name} (${f.needsRepairQuantity} ${f.unit})`,
+                              kondisiKerusakan: f.notes?.trim() || `${f.needsRepairQuantity} ${f.unit} perlu perbaikan operasional`,
+                              usulanPerbaikan: 'Servis / perbaikan komponen agar berfungsi baik kembali',
+                              tingkatUrgensitas:
+                                f.totalDamagedQuantity > 0 || f.needsRepairQuantity >= 2
+                                  ? ('Mendesak' as const)
+                                  : ('Penting' as const),
+                              photoUrl: f.photoUrl || autoDoc.photoUrl,
+                              photoSource: f.photoUrl
+                                ? `Inventaris (${f.code || f.name})`
+                                : autoDoc.photoSource,
+                            };
+                          });
+                        const additions = facilityInventoryItems
+                          .filter(f => f.totalDamagedQuantity > 0)
+                          .map(f => {
+                            const autoDoc = !f.photoUrl ? resolveFacilityDocumentationPhoto(f.name, docSources) : {};
+                            return {
+                              namaFasilitas: f.name,
+                              jumlah: `${f.totalDamagedQuantity} ${f.unit}`,
+                              alasanKebutuhan: f.notes?.trim() || `Penggantian unit rusak total (pengadaan ${f.procurementDate})`,
+                              tingkatUrgensitas:
+                                f.totalDamagedQuantity >= 2
+                                  ? ('Mendesak' as const)
+                                  : ('Penting' as const),
+                              photoUrl: f.photoUrl || autoDoc.photoUrl,
+                              photoSource: f.photoUrl
+                                ? `Inventaris (${f.code || f.name})`
+                                : autoDoc.photoSource,
+                            };
+                          });
+                        setFacReqBlankMode(false);
+                        setFacReqRepairRows(
+                          repairs.length > 0
+                            ? repairs
+                            : [{ namaFasilitas: '-', kondisiKerusakan: 'Tidak ada fasilitas perlu perbaikan', usulanPerbaikan: '-', tingkatUrgensitas: 'Penunjang' }]
+                        );
+                        setFacReqAdditionRows(
+                          additions.length > 0
+                            ? additions
+                            : [{ namaFasilitas: '-', jumlah: '-', alasanKebutuhan: 'Tidak ada unit rusak total yang perlu diganti', tingkatUrgensitas: 'Penunjang' }]
+                        );
+                        setShowFacReqEditor(true);
+                      }}
+                      className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 transition cursor-pointer"
+                    >
+                      Isi Otomatis dari Inventaris &amp; Fasilitas
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFacReqBlankMode(v => !v);
+                        setFacReqRepairRows(null);
+                        setFacReqAdditionRows(null);
+                      }}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${
+                        facReqBlankMode
+                          ? 'bg-amber-600 text-white border-amber-700'
+                          : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                      }`}
+                    >
+                      {facReqBlankMode ? 'Mode Blanko Kosong (Aktif)' : 'Gunakan Mode Blanko Kosong'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowFacReqEditor(v => !v)}
+                      className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-900 text-white hover:bg-blue-800 transition cursor-pointer"
+                    >
+                      {showFacReqEditor ? 'Tutup Editor Daftar Fasilitas' : 'Edit Daftar Fasilitas & Surat'}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+                  <div>
+                    <label className="block font-semibold text-slate-600 mb-1">Nomor Surat</label>
+                    <input
+                      type="text"
+                      value={facReqNumberOverride || facilityRequestData.letterNumber}
+                      onChange={e => setFacReqNumberOverride(e.target.value)}
+                      className="w-full px-2.5 py-2 bg-white border border-slate-300 rounded-lg font-mono text-slate-800"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-600 mb-1">Lampiran</label>
+                    <input
+                      type="text"
+                      value={facReqLampiranOverride || facilityRequestData.lampiran}
+                      onChange={e => setFacReqLampiranOverride(e.target.value)}
+                      placeholder="Contoh: 1 (Satu) Berkas atau -"
+                      className="w-full px-2.5 py-2 bg-white border border-slate-300 rounded-lg text-slate-800"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-600 mb-1">Perihal</label>
+                    <input
+                      type="text"
+                      value={facReqPerihalOverride || facilityRequestData.perihal}
+                      onChange={e => setFacReqPerihalOverride(e.target.value)}
+                      className="w-full px-2.5 py-2 bg-white border border-slate-300 rounded-lg text-slate-800"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-600 mb-1">
+                      Kepada Yth. (Ketua/Pengurus Mitra Yayasan)
+                    </label>
+                    <input
+                      type="text"
+                      value={facReqRecipientOverride || facilityRequestData.recipientTitle}
+                      onChange={e => setFacReqRecipientOverride(e.target.value)}
+                      className="w-full px-2.5 py-2 bg-white border border-slate-300 rounded-lg text-slate-800"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-600 mb-1">Tempat &amp; Tanggal Surat</label>
+                    <input
+                      type="text"
+                      value={facReqPlaceDateOverride || facilityRequestData.placeDateLabel}
+                      onChange={e => setFacReqPlaceDateOverride(e.target.value)}
+                      className="w-full px-2.5 py-2 bg-white border border-slate-300 rounded-lg text-slate-800"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-600 mb-1">Nama Lengkap Kepala SPPG</label>
+                    <input
+                      type="text"
+                      value={facReqKepalaOverride || facilityRequestData.kepalaSppgName}
+                      onChange={e => setFacReqKepalaOverride(e.target.value)}
+                      className="w-full px-2.5 py-2 bg-white border border-slate-300 rounded-lg text-slate-800"
+                    />
+                  </div>
+                </div>
+
+                {showFacReqEditor && (
+                  <div className="pt-3 border-t border-slate-200 space-y-4">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                      <div>
+                        <label className="block font-semibold text-slate-600 mb-1">
+                          NIP Kepala SPPG (Opsional)
+                        </label>
+                        <input
+                          type="text"
+                          value={facReqNipOverride}
+                          onChange={e => setFacReqNipOverride(e.target.value)}
+                          placeholder="Kosongkan jika tanpa baris NIP"
+                          className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-slate-800 font-mono"
+                        />
+                      </div>
+                      <div className="flex items-end justify-end">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFacReqRepairRows(null);
+                            setFacReqAdditionRows(null);
+                            setFacReqNumberOverride('');
+                            setFacReqLampiranOverride('');
+                            setFacReqPerihalOverride('');
+                            setFacReqRecipientOverride('');
+                            setFacReqPlaceDateOverride('');
+                            setFacReqKepalaOverride('');
+                            setFacReqNipOverride('');
+                          }}
+                          className="text-xs font-semibold text-blue-700 hover:underline"
+                        >
+                          Reset Semua ke Default Otomatis
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Editor Tabel A: Daftar Permohonan Perbaikan Fasilitas */}
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-bold uppercase text-slate-700">
+                          A. Daftar Permohonan Perbaikan Fasilitas
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setFacReqRepairRows([
+                              ...facilityRequestData.repairRows,
+                              {
+                                namaFasilitas: '',
+                                kondisiKerusakan: '',
+                                usulanPerbaikan: '',
+                                tingkatUrgensitas: 'Penting',
+                              },
+                            ])
+                          }
+                          className="px-2.5 py-1 rounded bg-slate-200 hover:bg-slate-300 text-slate-800 text-[11px] font-semibold"
+                        >
+                          + Tambah Baris Perbaikan
+                        </button>
+                      </div>
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-xs border border-slate-200 bg-white">
+                          <thead>
+                            <tr className="bg-slate-100 text-slate-700 font-semibold">
+                              <th className="p-1.5 border border-slate-200 w-10">No.</th>
+                              <th className="p-1.5 border border-slate-200 text-left">Nama Fasilitas</th>
+                              <th className="p-1.5 border border-slate-200 text-left">Kondisi/Kerusakan</th>
+                              <th className="p-1.5 border border-slate-200 text-left">Usulan Perbaikan</th>
+                              <th className="p-1.5 border border-slate-200 w-36 text-left">Tingkat Urgensitas</th>
+                              <th className="p-1.5 border border-slate-200 w-44 text-left">Dokumentasi</th>
+                              <th className="p-1.5 border border-slate-200 w-16">Aksi</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {facilityRequestData.repairRows.map((row, idx) => (
+                              <tr key={`edit-repair-${idx}`}>
+                                <td className="p-1 border border-slate-200 text-center font-medium">
+                                  {idx + 1}
+                                </td>
+                                <td className="p-1 border border-slate-200">
+                                  <input
+                                    type="text"
+                                    value={row.namaFasilitas}
+                                    onChange={e => {
+                                      const next = facilityRequestData.repairRows.map((item, i) =>
+                                        i === idx
+                                          ? {
+                                              ...item,
+                                              namaFasilitas: e.target.value,
+                                              ...(item.photoSource !== 'Upload Manual' && item.photoUrl !== ''
+                                                ? { photoUrl: undefined, photoSource: undefined }
+                                                : {}),
+                                            }
+                                          : item
+                                      );
+                                      setFacReqRepairRows(next);
+                                    }}
+                                    placeholder="Nama fasilitas..."
+                                    className="w-full px-2 py-1 border border-slate-200 rounded text-xs"
+                                  />
+                                </td>
+                                <td className="p-1 border border-slate-200">
+                                  <input
+                                    type="text"
+                                    value={row.kondisiKerusakan}
+                                    onChange={e => {
+                                      const next = facilityRequestData.repairRows.map((item, i) =>
+                                        i === idx ? { ...item, kondisiKerusakan: e.target.value } : item
+                                      );
+                                      setFacReqRepairRows(next);
+                                    }}
+                                    placeholder="Kondisi saat ini..."
+                                    className="w-full px-2 py-1 border border-slate-200 rounded text-xs"
+                                  />
+                                </td>
+                                <td className="p-1 border border-slate-200">
+                                  <input
+                                    type="text"
+                                    value={row.usulanPerbaikan}
+                                    onChange={e => {
+                                      const next = facilityRequestData.repairRows.map((item, i) =>
+                                        i === idx ? { ...item, usulanPerbaikan: e.target.value } : item
+                                      );
+                                      setFacReqRepairRows(next);
+                                    }}
+                                    placeholder="Perbaikan yang diperlukan..."
+                                    className="w-full px-2 py-1 border border-slate-200 rounded text-xs"
+                                  />
+                                </td>
+                                <td className="p-1 border border-slate-200">
+                                  <select
+                                    value={row.tingkatUrgensitas || ''}
+                                    onChange={e => {
+                                      const next = facilityRequestData.repairRows.map((item, i) =>
+                                        i === idx ? { ...item, tingkatUrgensitas: e.target.value } : item
+                                      );
+                                      setFacReqRepairRows(next);
+                                    }}
+                                    className="w-full px-2 py-1 border border-slate-200 rounded text-xs bg-white font-semibold text-slate-800"
+                                  >
+                                    <option value="">-- Pilih --</option>
+                                    {FACILITY_URGENCY_LEVELS.map(level => (
+                                      <option key={level} value={level}>
+                                        {level}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </td>
+                                <td className="p-1 border border-slate-200">
+                                  <div className="flex items-center gap-1.5">
+                                    {row.photoUrl ? (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setPreviewPhoto({
+                                            label: row.namaFasilitas || `Perbaikan #${idx + 1}`,
+                                            url: row.photoUrl!,
+                                            caption: row.photoSource,
+                                          })
+                                        }
+                                        className="shrink-0 group relative rounded border border-slate-300 overflow-hidden bg-slate-50 cursor-pointer"
+                                        title={row.photoSource || 'Lihat foto dokumentasi'}
+                                      >
+                                        <img
+                                          src={row.photoUrl}
+                                          alt={row.namaFasilitas || 'Dokumentasi'}
+                                          className="w-11 h-8 object-cover"
+                                        />
+                                      </button>
+                                    ) : (
+                                      <span className="text-[10px] text-slate-400 italic shrink-0">Kosong</span>
+                                    )}
+                                    <div className="flex flex-wrap items-center gap-1">
+                                      <label className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-semibold cursor-pointer border border-slate-300">
+                                        <Upload className="w-3 h-3" />
+                                        <span>{row.photoUrl ? 'Ganti' : 'Upload'}</span>
+                                        <input
+                                          type="file"
+                                          accept="image/*"
+                                          className="hidden"
+                                          onChange={e =>
+                                            processFacilityImageUpload(e, dataUrl => {
+                                              const next = facilityRequestData.repairRows.map((item, i) =>
+                                                i === idx
+                                                  ? { ...item, photoUrl: dataUrl, photoSource: 'Upload Manual' }
+                                                  : item
+                                              );
+                                              setFacReqRepairRows(next);
+                                            })
+                                          }
+                                        />
+                                      </label>
+                                      {row.photoUrl && (
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            const next = facilityRequestData.repairRows.map((item, i) =>
+                                              i === idx ? { ...item, photoUrl: '', photoSource: '' } : item
+                                            );
+                                            setFacReqRepairRows(next);
+                                          }}
+                                          className="px-1.5 py-0.5 rounded text-[10px] text-rose-600 hover:bg-rose-50 font-semibold"
+                                        >
+                                          Hapus
+                                        </button>
+                                      )}
+                                      {(row.photoUrl === '' || row.photoSource === 'Upload Manual') && (
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            const next = facilityRequestData.repairRows.map((item, i) =>
+                                              i === idx
+                                                ? { ...item, photoUrl: undefined, photoSource: undefined }
+                                                : item
+                                            );
+                                            setFacReqRepairRows(next);
+                                          }}
+                                          className="px-1.5 py-0.5 rounded text-[10px] text-emerald-700 hover:bg-emerald-50 font-semibold"
+                                          title="Ambil ulang foto otomatis dari Inventaris & Operasional"
+                                        >
+                                          Auto
+                                        </button>
+                                      )}
+                                    </div>
+                                  </div>
+                                  {row.photoSource && (
+                                    <p className="text-[9px] text-slate-500 mt-0.5 truncate max-w-[165px]" title={row.photoSource}>
+                                      {row.photoSource}
+                                    </p>
+                                  )}
+                                </td>
+                                <td className="p-1 border border-slate-200 text-center">
+                                  <button
+                                    type="button"
+                                    disabled={facilityRequestData.repairRows.length <= 1}
+                                    onClick={() => {
+                                      const next = facilityRequestData.repairRows.filter((_, i) => i !== idx);
+                                      setFacReqRepairRows(next);
+                                    }}
+                                    className="px-2 py-1 text-[11px] text-rose-600 hover:bg-rose-50 rounded disabled:opacity-40"
+                                  >
+                                    Hapus
+                                  </button>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+
+                    {/* Editor Tabel B: Daftar Permohonan Penambahan Fasilitas */}
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-bold uppercase text-slate-700">
+                          B. Daftar Permohonan Penambahan Fasilitas
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setFacReqAdditionRows([
+                              ...facilityRequestData.additionRows,
+                              {
+                                namaFasilitas: '',
+                                jumlah: '',
+                                alasanKebutuhan: '',
+                                tingkatUrgensitas: 'Penting',
+                              },
+                            ])
+                          }
+                          className="px-2.5 py-1 rounded bg-slate-200 hover:bg-slate-300 text-slate-800 text-[11px] font-semibold"
+                        >
+                          + Tambah Baris Penambahan
+                        </button>
+                      </div>
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-xs border border-slate-200 bg-white">
+                          <thead>
+                            <tr className="bg-slate-100 text-slate-700 font-semibold">
+                              <th className="p-1.5 border border-slate-200 w-10">No.</th>
+                              <th className="p-1.5 border border-slate-200 text-left">Nama Fasilitas</th>
+                              <th className="p-1.5 border border-slate-200 w-28 text-left">Jumlah</th>
+                              <th className="p-1.5 border border-slate-200 text-left">Alasan/Kebutuhan</th>
+                              <th className="p-1.5 border border-slate-200 w-36 text-left">Tingkat Urgensitas</th>
+                              <th className="p-1.5 border border-slate-200 w-44 text-left">Dokumentasi</th>
+                              <th className="p-1.5 border border-slate-200 w-16">Aksi</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {facilityRequestData.additionRows.map((row, idx) => (
+                              <tr key={`edit-add-${idx}`}>
+                                <td className="p-1 border border-slate-200 text-center font-medium">
+                                  {idx + 1}
+                                </td>
+                                <td className="p-1 border border-slate-200">
+                                  <input
+                                    type="text"
+                                    value={row.namaFasilitas}
+                                    onChange={e => {
+                                      const next = facilityRequestData.additionRows.map((item, i) =>
+                                        i === idx
+                                          ? {
+                                              ...item,
+                                              namaFasilitas: e.target.value,
+                                              ...(item.photoSource !== 'Upload Manual' && item.photoUrl !== ''
+                                                ? { photoUrl: undefined, photoSource: undefined }
+                                                : {}),
+                                            }
+                                          : item
+                                      );
+                                      setFacReqAdditionRows(next);
+                                    }}
+                                    placeholder="Nama fasilitas..."
+                                    className="w-full px-2 py-1 border border-slate-200 rounded text-xs"
+                                  />
+                                </td>
+                                <td className="p-1 border border-slate-200">
+                                  <input
+                                    type="text"
+                                    value={row.jumlah}
+                                    onChange={e => {
+                                      const next = facilityRequestData.additionRows.map((item, i) =>
+                                        i === idx ? { ...item, jumlah: e.target.value } : item
+                                      );
+                                      setFacReqAdditionRows(next);
+                                    }}
+                                    placeholder="Jumlah..."
+                                    className="w-full px-2 py-1 border border-slate-200 rounded text-xs"
+                                  />
+                                </td>
+                                <td className="p-1 border border-slate-200">
+                                  <input
+                                    type="text"
+                                    value={row.alasanKebutuhan}
+                                    onChange={e => {
+                                      const next = facilityRequestData.additionRows.map((item, i) =>
+                                        i === idx ? { ...item, alasanKebutuhan: e.target.value } : item
+                                      );
+                                      setFacReqAdditionRows(next);
+                                    }}
+                                    placeholder="Alasan pengadaan..."
+                                    className="w-full px-2 py-1 border border-slate-200 rounded text-xs"
+                                  />
+                                </td>
+                                <td className="p-1 border border-slate-200">
+                                  <select
+                                    value={row.tingkatUrgensitas || ''}
+                                    onChange={e => {
+                                      const next = facilityRequestData.additionRows.map((item, i) =>
+                                        i === idx ? { ...item, tingkatUrgensitas: e.target.value } : item
+                                      );
+                                      setFacReqAdditionRows(next);
+                                    }}
+                                    className="w-full px-2 py-1 border border-slate-200 rounded text-xs bg-white font-semibold text-slate-800"
+                                  >
+                                    <option value="">-- Pilih --</option>
+                                    {FACILITY_URGENCY_LEVELS.map(level => (
+                                      <option key={level} value={level}>
+                                        {level}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </td>
+                                <td className="p-1 border border-slate-200">
+                                  <div className="flex items-center gap-1.5">
+                                    {row.photoUrl ? (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setPreviewPhoto({
+                                            label: row.namaFasilitas || `Penambahan #${idx + 1}`,
+                                            url: row.photoUrl!,
+                                            caption: row.photoSource,
+                                          })
+                                        }
+                                        className="shrink-0 group relative rounded border border-slate-300 overflow-hidden bg-slate-50 cursor-pointer"
+                                        title={row.photoSource || 'Lihat foto dokumentasi'}
+                                      >
+                                        <img
+                                          src={row.photoUrl}
+                                          alt={row.namaFasilitas || 'Dokumentasi'}
+                                          className="w-11 h-8 object-cover"
+                                        />
+                                      </button>
+                                    ) : (
+                                      <span className="text-[10px] text-slate-400 italic shrink-0">Kosong</span>
+                                    )}
+                                    <div className="flex flex-wrap items-center gap-1">
+                                      <label className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-semibold cursor-pointer border border-slate-300">
+                                        <Upload className="w-3 h-3" />
+                                        <span>{row.photoUrl ? 'Ganti' : 'Upload'}</span>
+                                        <input
+                                          type="file"
+                                          accept="image/*"
+                                          className="hidden"
+                                          onChange={e =>
+                                            processFacilityImageUpload(e, dataUrl => {
+                                              const next = facilityRequestData.additionRows.map((item, i) =>
+                                                i === idx
+                                                  ? { ...item, photoUrl: dataUrl, photoSource: 'Upload Manual' }
+                                                  : item
+                                              );
+                                              setFacReqAdditionRows(next);
+                                            })
+                                          }
+                                        />
+                                      </label>
+                                      {row.photoUrl && (
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            const next = facilityRequestData.additionRows.map((item, i) =>
+                                              i === idx ? { ...item, photoUrl: '', photoSource: '' } : item
+                                            );
+                                            setFacReqAdditionRows(next);
+                                          }}
+                                          className="px-1.5 py-0.5 rounded text-[10px] text-rose-600 hover:bg-rose-50 font-semibold"
+                                        >
+                                          Hapus
+                                        </button>
+                                      )}
+                                      {(row.photoUrl === '' || row.photoSource === 'Upload Manual') && (
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            const next = facilityRequestData.additionRows.map((item, i) =>
+                                              i === idx
+                                                ? { ...item, photoUrl: undefined, photoSource: undefined }
+                                                : item
+                                            );
+                                            setFacReqAdditionRows(next);
+                                          }}
+                                          className="px-1.5 py-0.5 rounded text-[10px] text-emerald-700 hover:bg-emerald-50 font-semibold"
+                                          title="Ambil ulang foto otomatis dari Inventaris & Operasional"
+                                        >
+                                          Auto
+                                        </button>
+                                      )}
+                                    </div>
+                                  </div>
+                                  {row.photoSource && (
+                                    <p className="text-[9px] text-slate-500 mt-0.5 truncate max-w-[165px]" title={row.photoSource}>
+                                      {row.photoSource}
+                                    </p>
+                                  )}
+                                </td>
+                                <td className="p-1 border border-slate-200 text-center">
+                                  <button
+                                    type="button"
+                                    disabled={facilityRequestData.additionRows.length <= 1}
+                                    onClick={() => {
+                                      const next = facilityRequestData.additionRows.filter((_, i) => i !== idx);
+                                      setFacReqAdditionRows(next);
+                                    }}
+                                    className="px-2 py-1 text-[11px] text-rose-600 hover:bg-rose-50 rounded disabled:opacity-40"
+                                  >
+                                    Hapus
+                                  </button>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Lembar Surat Resmi PERMOHONAN PERBAIKAN/PENAMBAHAN FASILITAS SPPG */}
+              <div className="max-w-4xl mx-auto">
+                <FacilityRequestLetterSheet
+                  data={facilityRequestData}
+                  onPreviewPhoto={setPreviewPhoto}
+                />
               </div>
             </div>
           ) : activeReportKey === 'organoleptik_penerima' ? (
@@ -6220,6 +7035,12 @@ export const ReportsModule: React.FC<ReportsModuleProps> = ({ onNavigate }) => {
               ) : activeReportKey === 'surat_tugas' ? (
                 <SuratTugasSheet
                   data={suratTugasData}
+                  className="max-w-4xl w-full border-slate-300 shadow-md"
+                />
+              ) : activeReportKey === 'permohonan_fasilitas' ? (
+                <FacilityRequestLetterSheet
+                  data={facilityRequestData}
+                  onPreviewPhoto={setPreviewPhoto}
                   className="max-w-4xl w-full border-slate-300 shadow-md"
                 />
               ) : activeReportKey === 'organoleptik_penerima' ? (

@@ -1526,7 +1526,7 @@ Dokumen ini dibuat secara resmi melalui E-SPPG Management System.
                   })}
                 </select>
                 <p className="text-[10px] text-blue-700 dark:text-blue-300">
-                  Nama Lembaga, Jumlah Porsi, PIC, Nomor HP PIC, Hari & Tanggal otomatis terisi dari Master Data & Modul Penerima Manfaat.
+                  Nama Lembaga, Jumlah Porsi, PIC, Nomor HP PIC, Hari & Tanggal otomatis terisi dari Master Data Terpadu & Penerima Manfaat.
                 </p>
               </div>
             )}

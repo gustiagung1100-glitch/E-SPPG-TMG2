@@ -3028,15 +3028,15 @@ export const ProcurementModule: React.FC = () => {
           <div>
             <div className="flex items-center gap-2">
               <span className="text-[10px] font-black px-2 py-0.5 rounded bg-blue-50 text-[#1E3A8A] dark:bg-sky-950 dark:text-sky-300 font-mono tracking-wider">
-                MODUL PLOK
+                TUGAS PLOK
               </span>
               <span className="text-xs text-slate-600 dark:text-slate-400 font-semibold">• Operasional MBG BGN</span>
             </div>
             <h2 className="text-lg sm:text-xl font-extrabold text-slate-900 dark:text-white mt-0.5">
-              Perencanaan dan Pelaporan Operasional (PLOK)
+              Tugas PLOK
             </h2>
             <p className="text-xs text-slate-600 dark:text-slate-400">
-              Sistem Terintegrasi: Rencana Anggaran Belanja (RAB), Purchase Order (PO Terikat) & Quality Control (QC Stok)
+              Sistem Terintegrasi: Rencana Anggaran Belanja (RAB), Purchase Order (PO) & Quality Control (QC)
             </p>
           </div>
         </div>
@@ -3212,13 +3212,13 @@ export const ProcurementModule: React.FC = () => {
             },
             {
               key: 'purchase_order' as SubModuleTab,
-              label: 'B. Purchase Order (PO Terikat RAB)',
+              label: 'B. Purchase Order (PO)',
               icon: <ShoppingCart className="w-4 h-4 shrink-0" />,
               badge: `${purchaseOrders.length} PO`,
             },
             {
               key: 'quality_control' as SubModuleTab,
-              label: 'C. Quality Control (QC) & Stok Gudang',
+              label: 'C. Quality Control (QC)',
               icon: <PackageCheck className="w-4 h-4 shrink-0" />,
               badge: `${qcList.length} Record`,
             },
@@ -6899,7 +6899,7 @@ export const ProcurementModule: React.FC = () => {
       <Modal
         isOpen={isCreatePOOpen}
         onClose={() => setIsCreatePOOpen(false)}
-        title="Terbitkan Purchase Order (PO Terikat RAB)"
+        title="Terbitkan Purchase Order (PO)"
         subtitle="Seluruh item PO wajib bersumber dari item RAB yang berstatus Disetujui."
         maxWidth="xl"
       >

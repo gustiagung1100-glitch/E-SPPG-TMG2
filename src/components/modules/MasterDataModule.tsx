@@ -761,7 +761,7 @@ export const MasterDataModule: React.FC = () => {
             <span className="p-2 rounded-xl bg-blue-50 text-[#1E3A8A] border border-blue-200/70 dark:bg-sky-950/60 dark:text-sky-400 dark:border-sky-800/70 shrink-0">
               <Database className="w-5 h-5" />
             </span>
-            <span>Modul Master Data Sistem E-SPPG</span>
+            <span>Master Data Terpadu</span>
           </h2>
           <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">
             Data Induk Terpadu: Penerima Manfaat, Bahan Pangan, Supplier, Relawan & Satuan Konversi Dimensi

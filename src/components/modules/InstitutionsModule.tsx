@@ -799,7 +799,7 @@ export const InstitutionsModule: React.FC = () => {
             </div>
             <div>
               <h2 className="text-lg sm:text-xl font-extrabold text-slate-900 dark:text-white">
-                Modul Penerima Manfaat &amp; Presensi Siswa (Modul 7)
+                Penerima Manfaat
               </h2>
               <p className="text-xs text-slate-600 dark:text-slate-400">
                 Sistem Pengelolaan Kuota, Presensi Harian, BAST Kehadiran &amp; Rekapitulasi MBG Temenggungan 2

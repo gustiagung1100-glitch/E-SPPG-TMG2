@@ -353,6 +353,95 @@ service cloud.firestore {
       allow write: if isAdmin() && isValidId(settingId);
     }
 
+    match /app_settings/direct_whatsapp_sender {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn()
+        && isSameSppg()
+        && incoming().keys().hasAll(['sppgId', 'name', 'phone', 'includeSignature'])
+        && incoming().keys().hasOnly(['sppgId', 'name', 'phone', 'position', 'includeSignature', 'defaultGreeting', 'updatedAt', 'updatedBy'])
+        && incoming().name is string && incoming().name.size() > 0 && incoming().name.size() <= 120
+        && incoming().phone is string && incoming().phone.size() >= 8 && incoming().phone.size() <= 32
+        && incoming().includeSignature is bool
+        && (!('position' in incoming()) || (incoming().position is string && incoming().position.size() <= 120))
+        && (!('defaultGreeting' in incoming()) || (incoming().defaultGreeting is string && incoming().defaultGreeting.size() <= 300))
+        && (!('updatedAt' in incoming()) || (incoming().updatedAt is string && incoming().updatedAt.size() <= 40))
+        && (!('updatedBy' in incoming()) || (incoming().updatedBy is string && incoming().updatedBy.size() <= 120));
+    }
+
+    // -------------------------------------------------------------------------
+    // 40. Facility & Equipment Inventory (Inventaris & Fasilitas)
+    // -------------------------------------------------------------------------
+    function isValidFacilityInventory(data) {
+      return data.keys().hasAll([
+          'id', 'sppgId', 'code', 'name', 'category', 'location', 'unit',
+          'procurementDate', 'totalQuantity', 'goodQuantity', 'needsRepairQuantity', 'totalDamagedQuantity'
+        ])
+        && data.keys().hasOnly([
+          'id', 'sppgId', 'code', 'name', 'category', 'location', 'unit',
+          'procurementDate', 'totalQuantity', 'goodQuantity', 'needsRepairQuantity',
+          'totalDamagedQuantity', 'notes', 'photoUrl', 'updatedAt', 'updatedBy'
+        ])
+        && data.id is string && isValidId(data.id)
+        && data.sppgId is string && data.sppgId == 'GFBQSYXD'
+        && data.code is string && data.code.size() > 0 && data.code.size() <= 50
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 150
+        && data.category is string && data.category.size() > 0 && data.category.size() <= 80
+        && data.location is string && data.location.size() <= 120
+        && data.unit is string && data.unit.size() > 0 && data.unit.size() <= 40
+        && data.procurementDate is string && data.procurementDate.size() >= 8 && data.procurementDate.size() <= 30
+        && data.totalQuantity is number && data.totalQuantity >= 0
+        && data.goodQuantity is number && data.goodQuantity >= 0
+        && data.needsRepairQuantity is number && data.needsRepairQuantity >= 0
+        && data.totalDamagedQuantity is number && data.totalDamagedQuantity >= 0
+        && (data.goodQuantity + data.needsRepairQuantity + data.totalDamagedQuantity) == data.totalQuantity
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 500))
+        && (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 200000))
+        && (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 40))
+        && (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 120));
+    }
+
+    match /facility_inventory/{itemId} {
+      allow get: if isSignedIn() && isValidId(itemId) && (resource == null || isExistingSameSppg());
+      allow list: if isSignedIn() && isExistingSameSppg();
+      allow create: if isSignedIn() && isValidId(itemId) && incoming().id == itemId && isValidFacilityInventory(incoming());
+      allow update: if isSignedIn() && isValidId(itemId) && isExistingSameSppg() && incoming().id == itemId && isValidFacilityInventory(incoming());
+      allow delete: if isSignedIn() && isValidId(itemId) && isExistingSameSppg();
+    }
+
+    // -------------------------------------------------------------------------
+    // 41. Direct WhatsApp Contacts (Internal SPPG, Yayasan, PIC Lembaga, Mitra Suplier)
+    // -------------------------------------------------------------------------
+    function isValidDirectWhatsAppContact(data) {
+      return data.keys().hasAll(['id', 'sppgId', 'category', 'name', 'phone', 'isActive'])
+        && data.keys().hasOnly([
+          'id', 'sppgId', 'category', 'name', 'phone', 'roleOrUnit',
+          'organizationName', 'notes', 'isActive', 'sourceType', 'sourceRefId',
+          'createdAt', 'updatedAt', 'updatedBy'
+        ])
+        && data.id is string && isValidId(data.id)
+        && data.sppgId is string && data.sppgId == 'GFBQSYXD'
+        && data.category in ['internal_sppg', 'yayasan', 'pic_lembaga', 'mitra_supplier']
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 120
+        && data.phone is string && data.phone.size() >= 8 && data.phone.size() <= 32
+        && data.isActive is bool
+        && (!('roleOrUnit' in data) || (data.roleOrUnit is string && data.roleOrUnit.size() <= 120))
+        && (!('organizationName' in data) || (data.organizationName is string && data.organizationName.size() <= 150))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 300))
+        && (!('sourceType' in data) || data.sourceType in ['manual', 'master_sync'])
+        && (!('sourceRefId' in data) || (data.sourceRefId is string && data.sourceRefId.size() <= 64))
+        && (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 40))
+        && (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 40))
+        && (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 120));
+    }
+
+    match /whatsapp_contacts/{contactId} {
+      allow get: if isSignedIn() && isValidId(contactId) && (resource == null || isExistingSameSppg());
+      allow list: if isSignedIn() && isExistingSameSppg();
+      allow create: if isSignedIn() && isValidId(contactId) && incoming().id == contactId && isValidDirectWhatsAppContact(incoming());
+      allow update: if isSignedIn() && isValidId(contactId) && isExistingSameSppg() && incoming().id == contactId && isValidDirectWhatsAppContact(incoming());
+      allow delete: if isSignedIn() && isValidId(contactId) && isExistingSameSppg();
+    }
+
     // Diagnostic connection test
     match /test/{docId} {
       allow read, write: if isSignedIn();

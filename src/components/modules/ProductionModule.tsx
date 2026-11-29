@@ -1397,7 +1397,7 @@ export const ProductionModule: React.FC = () => {
       {/* Print-only Header */}
       <div className="hidden print:block">
         <PrintHeader
-          title="LEMBAR KENDALI OPERASIONAL DAN PRODUKSI DAPUR MBG"
+          title="LEMBAR KENDALI TUGAS DIVISI DAN PRODUKSI DAPUR MBG"
           subtitle="Divisi Persiapan, Pengolahan, Pemorsian, Distribusi & Cuci Ompreng (Sanitasi Food Waste)"
           docNumber="BAP-PROD/SPPG-TMG2/2026/XI/009"
         />
@@ -1408,7 +1408,7 @@ export const ProductionModule: React.FC = () => {
         <div>
           <h2 className="text-lg sm:text-xl font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
             <Flame className="w-5 h-5 text-[#1E3A8A] dark:text-sky-400 shrink-0" />
-            Modul Produksi dan Operasional Dapur
+            Tugas Divisi
           </h2>
           <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
             Satuan Pelayanan Pemenuhan Gizi: <strong>{sppgConfig.sppgName}</strong> (ID: {sppgConfig.sppgId})
@@ -1502,7 +1502,7 @@ export const ProductionModule: React.FC = () => {
             }`}
           >
             <Truck className="w-4 h-4 shrink-0" />
-            <span>D. Divisi Distribusi & Armada</span>
+            <span>D. Divisi Distribusi</span>
             <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums ${activeTab === 'distribution' ? 'bg-white/20 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'}`}>
               {distributionDeliveries.length}
             </span>
@@ -1518,7 +1518,7 @@ export const ProductionModule: React.FC = () => {
             }`}
           >
             <Sparkles className="w-4 h-4 shrink-0" />
-            <span>E. Divisi Cuci & Food Waste</span>
+            <span>E. Divisi Cuci Ompreng</span>
             <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums ${activeTab === 'washing' ? 'bg-white/20 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'}`}>
               {washingWasteRecords.length}
             </span>

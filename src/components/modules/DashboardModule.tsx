@@ -2444,7 +2444,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({ onNavigate }) 
               <span>4. Pemantauan Status Gizi Anak &amp; Antropometri WHO/Kemenkes (Real-Time)</span>
             </h3>
             <p className="text-xs text-slate-600 dark:text-slate-400">
-              Diperbarui otomatis setiap kali kader atau ahli gizi menyimpan atau mengubah data anak pada Modul Penerima Manfaat.
+              Diperbarui otomatis setiap kali kader atau ahli gizi menyimpan atau mengubah data anak pada Penerima Manfaat.
             </p>
           </div>
         </div>
@@ -3003,7 +3003,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({ onNavigate }) 
                 <div className="text-[11px] text-slate-500 dark:text-slate-400">
                   {activeSopModalJob.updatedBy
                     ? `Terakhir diperbarui oleh ${activeSopModalJob.updatedBy} (${activeSopModalJob.updatedAt || '-'})`
-                    : 'Sumber: Perencanaan Menu & Gizi (PLOG)'}
+                    : 'Sumber: Tugas PLOG'}
                 </div>
                 <button
                   type="button"

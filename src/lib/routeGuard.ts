@@ -8,6 +8,8 @@ import { ModuleKey, RoleModuleAccessMap, RoleType } from '../types';
 export const AUTH_SESSION_STORAGE_KEY = 'esppg_auth_session';
 export const CURRENT_USER_STORAGE_KEY = 'esppg_current_user';
 export const ROLE_MODULE_ACCESS_STORAGE_KEY = 'esppg_role_module_access_v1';
+export const ROLE_MODULE_ACCESS_SCHEMA_STORAGE_KEY = 'esppg_role_module_access_schema_v1';
+export const ROLE_MODULE_ACCESS_SCHEMA_VERSION = 3;
 
 export const LOGIN_PATH = '/login';
 export const FORBIDDEN_PATH = '/403';
@@ -36,22 +38,22 @@ export const ALL_MODULES_META: readonly ModuleMetaInfo[] = [
   },
   {
     key: 'master_data',
-    label: 'Master Data Terpadu (A-E)',
+    label: 'Master Data Terpadu',
     shortLabel: 'Master Data',
     category: 'Data Master & Gizi',
     description: 'Katalog master bahan, supplier, relawan, satuan & konversi.',
   },
   {
     key: 'institutions',
-    label: 'Modul Penerima Manfaat',
+    label: 'Penerima Manfaat',
     shortLabel: 'Penerima Manfaat',
     category: 'Data Master & Gizi',
     description: 'Data sekolah, lembaga, PIC, kuota porsi & presensi siswa.',
   },
   {
     key: 'menu',
-    label: 'Perencanaan Menu & Gizi',
-    shortLabel: 'Menu & Gizi',
+    label: 'Tugas PLOG',
+    shortLabel: 'Tugas PLOG',
     category: 'Data Master & Gizi',
     description: 'Siklus menu harian, perhitungan AKG, TKPI & verifikasi gizi.',
   },
@@ -64,8 +66,8 @@ export const ALL_MODULES_META: readonly ModuleMetaInfo[] = [
   },
   {
     key: 'procurement',
-    label: 'Modul PLOK (RAB, PO, QC)',
-    shortLabel: 'Modul PLOK',
+    label: 'Tugas PLOK',
+    shortLabel: 'Tugas PLOK',
     category: 'Rantai Pasok',
     description: 'Rencana anggaran belanja, Purchase Order & inspeksi QC.',
   },
@@ -84,9 +86,16 @@ export const ALL_MODULES_META: readonly ModuleMetaInfo[] = [
     description: 'Manajemen stok gudang, batch FIFO & mutasi keluar-masuk.',
   },
   {
+    key: 'facility_inventory',
+    label: 'Inventaris & Fasilitas',
+    shortLabel: 'Inventaris & Fasilitas',
+    category: 'Rantai Pasok',
+    description: 'Pendataan barang & fasilitas SPPG, waktu pengadaan, serta kondisi baik, perlu perbaikan, dan rusak total.',
+  },
+  {
     key: 'production',
-    label: 'Dapur & Produksi MBG',
-    shortLabel: 'Produksi Dapur',
+    label: 'Tugas Divisi',
+    shortLabel: 'Tugas Divisi',
     category: 'Produksi & Logistik',
     description: 'Divisi Persiapan, Pengolahan, Pemorsian, suhu & Cuci Ompreng.',
   },
@@ -120,8 +129,8 @@ export const ALL_MODULES_META: readonly ModuleMetaInfo[] = [
   },
   {
     key: 'volunteers',
-    label: 'Relawan & Ketidakhadiran',
-    shortLabel: 'Relawan & SDM',
+    label: 'Presensi Relawan',
+    shortLabel: 'Presensi Relawan',
     category: 'Akuntansi & SDM',
     description: 'Presensi harian relawan, pengajuan izin & penggantian shift.',
   },
@@ -134,10 +143,17 @@ export const ALL_MODULES_META: readonly ModuleMetaInfo[] = [
   },
   {
     key: 'reports',
-    label: 'Dokumentasi & Laporan BGN',
-    shortLabel: 'Laporan BGN',
+    label: 'Cetak Laporan',
+    shortLabel: 'Cetak Laporan',
     category: 'Administrasi & Sistem',
     description: '20 laporan resmi standar BGN, ekspor PDF, Excel & CSV.',
+  },
+  {
+    key: 'direct_whatsapp',
+    label: 'Pengaturan Direct WhatsApp',
+    shortLabel: 'Direct WhatsApp',
+    category: 'Administrasi & Sistem',
+    description: 'Pengaturan nomor pengirim & penerima (Petugas Internal SPPG, Yayasan, PIC Lembaga, Mitra Suplier) serta kirim pesan langsung.',
   },
   {
     key: 'settings',
@@ -173,6 +189,7 @@ export const MODULE_PATHS: Record<ModuleKey, string> = {
   procurement: '/plok',
   supplier_portal: '/portal-supplier',
   inventory: '/gudang',
+  facility_inventory: '/inventaris-fasilitas',
   production: '/produksi',
   distribution: '/distribusi',
   pic_incentives: '/insentif-pic',
@@ -181,6 +198,7 @@ export const MODULE_PATHS: Record<ModuleKey, string> = {
   volunteers: '/relawan',
   letters: '/persuratan',
   reports: '/laporan',
+  direct_whatsapp: '/direct-whatsapp',
   settings: '/pengaturan',
 };
 
@@ -198,6 +216,8 @@ const PATH_TO_MODULE: Record<string, ModuleKey> = {
   '/supplier-portal': 'supplier_portal',
   '/gudang': 'inventory',
   '/inventory': 'inventory',
+  '/inventaris-fasilitas': 'facility_inventory',
+  '/fasilitas': 'facility_inventory',
   '/produksi': 'production',
   '/production': 'production',
   '/distribusi': 'distribution',
@@ -215,6 +235,8 @@ const PATH_TO_MODULE: Record<string, ModuleKey> = {
   '/letters': 'letters',
   '/laporan': 'reports',
   '/reports': 'reports',
+  '/direct-whatsapp': 'direct_whatsapp',
+  '/whatsapp': 'direct_whatsapp',
   '/pengaturan': 'settings',
   '/pengaturan-admin': 'settings',
   '/settings': 'settings',
@@ -231,6 +253,7 @@ export const ROLE_ALLOWED_MODULES: Record<RoleType, readonly ModuleKey[]> = {
     'procurement',
     'supplier_portal',
     'inventory',
+    'facility_inventory',
     'production',
     'distribution',
     'pic_incentives',
@@ -239,6 +262,7 @@ export const ROLE_ALLOWED_MODULES: Record<RoleType, readonly ModuleKey[]> = {
     'volunteers',
     'letters',
     'reports',
+    'direct_whatsapp',
     'settings',
   ],
   'Kepala SPPG': [
@@ -250,6 +274,7 @@ export const ROLE_ALLOWED_MODULES: Record<RoleType, readonly ModuleKey[]> = {
     'procurement',
     'supplier_portal',
     'inventory',
+    'facility_inventory',
     'production',
     'distribution',
     'pic_incentives',
@@ -258,6 +283,7 @@ export const ROLE_ALLOWED_MODULES: Record<RoleType, readonly ModuleKey[]> = {
     'volunteers',
     'letters',
     'reports',
+    'direct_whatsapp',
     'settings',
   ],
   'Pengawas Gizi': [
@@ -269,23 +295,28 @@ export const ROLE_ALLOWED_MODULES: Record<RoleType, readonly ModuleKey[]> = {
     'procurement',
     'production',
     'reports',
+    'direct_whatsapp',
   ],
   'Pengawas Keuangan': [
     'dashboard',
     'procurement',
+    'facility_inventory',
     'pic_incentives',
     'volunteer_incentives',
     'petty_cash',
     'letters',
     'reports',
+    'direct_whatsapp',
   ],
   'Asisten Lapangan': [
     'dashboard',
     'institutions',
+    'facility_inventory',
     'distribution',
     'volunteers',
     'letters',
     'reports',
+    'direct_whatsapp',
   ],
   'Admin Gudang': [
     'dashboard',
@@ -293,8 +324,10 @@ export const ROLE_ALLOWED_MODULES: Record<RoleType, readonly ModuleKey[]> = {
     'procurement',
     'supplier_portal',
     'inventory',
+    'facility_inventory',
     'production',
     'reports',
+    'direct_whatsapp',
   ],
   'Cheff': [
     'dashboard',
@@ -358,12 +391,19 @@ export function buildDefaultRoleModuleAccess(): RoleModuleAccessMap {
   return result;
 }
 
-export function sanitizeRoleModuleAccess(raw: unknown): RoleModuleAccessMap {
+export function sanitizeRoleModuleAccess(
+  raw: unknown,
+  schemaVersion?: number
+): RoleModuleAccessMap {
   const defaults = buildDefaultRoleModuleAccess();
   if (!raw || typeof raw !== 'object') return defaults;
 
   const incoming = raw as Record<string, unknown>;
   const sanitized = {} as RoleModuleAccessMap;
+  const shouldGrantV2FacilityModule =
+    typeof schemaVersion !== 'number' || schemaVersion < 2;
+  const shouldGrantV3DirectWhatsApp =
+    typeof schemaVersion !== 'number' || schemaVersion < ROLE_MODULE_ACCESS_SCHEMA_VERSION;
 
   for (const role of ALL_ROLES_LIST) {
     if (role === 'Admin Utama') {
@@ -394,6 +434,32 @@ export function sanitizeRoleModuleAccess(raw: unknown): RoleModuleAccessMap {
             cleaned.push(mod);
           }
         }
+      }
+      if (
+        shouldGrantV2FacilityModule &&
+        ROLE_ALLOWED_MODULES[role].includes('facility_inventory') &&
+        !seen.has('facility_inventory')
+      ) {
+        const invIdx = cleaned.indexOf('inventory');
+        if (invIdx >= 0) {
+          cleaned.splice(invIdx + 1, 0, 'facility_inventory');
+        } else {
+          cleaned.push('facility_inventory');
+        }
+        seen.add('facility_inventory');
+      }
+      if (
+        shouldGrantV3DirectWhatsApp &&
+        ROLE_ALLOWED_MODULES[role].includes('direct_whatsapp') &&
+        !seen.has('direct_whatsapp')
+      ) {
+        const settingsIdx = cleaned.indexOf('settings');
+        if (settingsIdx >= 0) {
+          cleaned.splice(settingsIdx, 0, 'direct_whatsapp');
+        } else {
+          cleaned.push('direct_whatsapp');
+        }
+        seen.add('direct_whatsapp');
       }
       sanitized[role] = cleaned;
     } else {

@@ -38,7 +38,9 @@ export type ModuleKey =
   | 'reports'
   | 'settings'
   | 'supplier_portal'
-  | 'menu_flyer';
+  | 'menu_flyer'
+  | 'facility_inventory'
+  | 'direct_whatsapp';
 
 export type FlyerTemplateId = 'modern_bgn' | 'nutri_infographic' | 'nusantara_warm' | 'school_friendly';
 export type FlyerSizeId = 'a4' | 'social_square' | 'social_story';
@@ -1312,7 +1314,8 @@ export type OfficialReportKey =
   | 'keuangan'
   | 'kartu_stok'
   | 'rekap_distribusi'
-  | 'status_gizi_who';
+  | 'status_gizi_who'
+  | 'permohonan_fasilitas';
 
 export interface ReportMetaConfig {
   key: OfficialReportKey;
@@ -1523,3 +1526,69 @@ export interface DashboardLayoutConfig {
   updatedAt?: string;
   updatedBy?: string;
 }
+
+// -------------------------------------------------------------
+// MODUL INVENTARIS & FASILITAS SPPG
+// -------------------------------------------------------------
+export type FacilityInventoryCategory =
+  | 'Peralatan Masak & Dapur'
+  | 'Pendingin & Penyimpanan'
+  | 'Ompreng & Pemorsian'
+  | 'Sanitasi & Kebersihan'
+  | 'Fasilitas Gedung & Utilitas'
+  | 'Kantor & Administrasi'
+  | 'Armada & Distribusi';
+
+export interface FacilityInventoryItem {
+  id: string;
+  code: string;
+  name: string;
+  category: FacilityInventoryCategory | string;
+  location: string;
+  unit: string;
+  procurementDate: string; // YYYY-MM-DD (Waktu Pengadaan)
+  totalQuantity: number; // Jumlah total = goodQuantity + needsRepairQuantity + totalDamagedQuantity
+  goodQuantity: number; // Berfungsi Baik
+  needsRepairQuantity: number; // Perlu Perbaikan
+  totalDamagedQuantity: number; // Rusak Total
+  notes?: string;
+  photoUrl?: string;
+  updatedAt: string;
+  updatedBy: string;
+}
+
+// -------------------------------------------------------------
+// MODUL PENGATURAN & KIRIM DIRECT WHATSAPP
+// -------------------------------------------------------------
+export type DirectWhatsAppRecipientCategory =
+  | 'internal_sppg'
+  | 'yayasan'
+  | 'pic_lembaga'
+  | 'mitra_supplier';
+
+export interface DirectWhatsAppSender {
+  name: string;
+  phone: string;
+  position?: string;
+  includeSignature: boolean;
+  defaultGreeting?: string;
+  updatedAt?: string;
+  updatedBy?: string;
+}
+
+export interface DirectWhatsAppContact {
+  id: string;
+  category: DirectWhatsAppRecipientCategory;
+  name: string;
+  phone: string;
+  roleOrUnit?: string;
+  organizationName?: string;
+  notes?: string;
+  isActive: boolean;
+  sourceType?: 'manual' | 'master_sync';
+  sourceRefId?: string;
+  createdAt: string;
+  updatedAt: string;
+  updatedBy: string;
+}
+

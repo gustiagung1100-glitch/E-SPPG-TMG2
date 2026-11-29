@@ -24,6 +24,8 @@ import {
   RefreshCw,
   ChevronRight,
   Home,
+  Wrench,
+  MessageCircle,
 } from 'lucide-react';
 
 interface HeaderProps {
@@ -48,21 +50,23 @@ interface HeaderSearchResult {
 
 const MODULE_SEARCH_INDEX: { module: ModuleKey; title: string; keywords: string }[] = [
   { module: 'dashboard', title: 'Dashboard Terpadu', keywords: 'beranda ringkasan statistik porsi grafik' },
-  { module: 'master_data', title: 'Master Data Terpadu (A-E)', keywords: 'master bahan supplier relawan satuan konversi' },
-  { module: 'institutions', title: 'Modul Penerima Manfaat', keywords: 'sekolah lembaga paud sd smp sma pesantren pic absensi kuota anak nik gizi zscore stunting underweight wasting' },
-  { module: 'menu', title: 'Perencanaan Menu & Gizi', keywords: 'menu harian akg kalori protein karbohidrat siklus kalkulator zscore who kemenkes antropometri' },
+  { module: 'master_data', title: 'Master Data Terpadu', keywords: 'master bahan supplier relawan satuan konversi' },
+  { module: 'institutions', title: 'Penerima Manfaat', keywords: 'sekolah lembaga paud sd smp sma pesantren pic absensi kuota anak nik gizi zscore stunting underweight wasting' },
+  { module: 'menu', title: 'Tugas PLOG', keywords: 'tugas plog menu harian akg kalori protein karbohidrat siklus kalkulator zscore who kemenkes antropometri' },
   { module: 'menu_flyer', title: 'Flyer Menu Otomatis', keywords: 'poster flyer infografis menu makanan' },
-  { module: 'procurement', title: 'Modul PLOK (RAB, PO, QC)', keywords: 'belanja rab po purchase order quality control qc bahan' },
+  { module: 'procurement', title: 'Tugas PLOK', keywords: 'tugas plok belanja rab po purchase order quality control qc bahan' },
   { module: 'supplier_portal', title: 'Portal Mitra Supplier', keywords: 'supplier rekanan po pengiriman faktur surat jalan' },
   { module: 'inventory', title: 'Gudang & Stok Bahan', keywords: 'stok gudang inventaris bahan masuk keluar minimum' },
-  { module: 'production', title: 'Dapur & Produksi MBG', keywords: 'persiapan pengolahan pemorsian cuci ompreng suhu makanan ruang' },
+  { module: 'facility_inventory', title: 'Inventaris & Fasilitas', keywords: 'inventaris barang fasilitas peralatan pengadaan rusak baik perbaikan aset' },
+  { module: 'production', title: 'Tugas Divisi', keywords: 'tugas divisi dapur produksi persiapan pengolahan pemorsian cuci ompreng suhu makanan ruang' },
   { module: 'distribution', title: 'Distribusi & Armada', keywords: 'pengiriman armada mobil sopir ompreng kembali bbm' },
   { module: 'pic_incentives', title: 'Insentif PIC Lembaga', keywords: 'insentif pic sekolah penerima manfaat hadir porsi' },
   { module: 'volunteer_incentives', title: 'Insentif Relawan', keywords: 'insentif gaji upah relawan absensi hadir pengganti' },
   { module: 'petty_cash', title: 'Kas Petty Cash', keywords: 'petty cash kas kecil saldo awal pengeluaran pemasukan saldo akhir' },
-  { module: 'volunteers', title: 'Relawan & Ketidakhadiran', keywords: 'sdm relawan hadir absen izin sakit pengganti' },
+  { module: 'volunteers', title: 'Presensi Relawan', keywords: 'presensi absen sdm relawan hadir izin sakit pengganti' },
   { module: 'letters', title: 'Tata Persuratan & SPK', keywords: 'surat masuk keluar spk bast dokumen disposisi' },
-  { module: 'reports', title: 'Dokumentasi & Laporan BGN', keywords: 'laporan bast organoleptik food waste suhu ruang suhu pengolahan ccp excel pdf' },
+  { module: 'reports', title: 'Cetak Laporan', keywords: 'cetak laporan bast organoleptik food waste suhu ruang suhu pengolahan ccp excel pdf' },
+  { module: 'direct_whatsapp', title: 'Pengaturan Direct WhatsApp', keywords: 'whatsapp wa direct chat kirim pesan pengirim penerima internal sppg yayasan pic lembaga supplier' },
   { module: 'settings', title: 'Pengaturan & Hak Akses', keywords: 'pengaturan profil sppg rbac akses login audit log' },
 ];
 
@@ -82,6 +86,7 @@ export const Header: React.FC<HeaderProps> = ({
     darkMode,
     toggleDarkMode,
     inventory,
+    facilityInventoryItems,
     purchaseOrders,
     volunteerAttendance,
     institutions,
@@ -89,6 +94,7 @@ export const Header: React.FC<HeaderProps> = ({
     masterSuppliers,
     masterVolunteers,
     menuItems,
+    directWhatsAppContacts,
     addToast,
     logout,
   } = useApp();
@@ -212,6 +218,26 @@ export const Header: React.FC<HeaderProps> = ({
       }
     }
 
+    if (canRoleAccessModule(role, 'facility_inventory', roleModuleAccess)) {
+      for (const f of facilityInventoryItems) {
+        if (
+          f.name.toLowerCase().includes(q) ||
+          f.code.toLowerCase().includes(q) ||
+          f.category.toLowerCase().includes(q) ||
+          f.location.toLowerCase().includes(q)
+        ) {
+          results.push({
+            id: `fac-${f.id}`,
+            title: f.name,
+            subtitle: `${f.code} · ${f.totalQuantity} ${f.unit} (${f.goodQuantity} baik, ${f.needsRepairQuantity} perbaikan, ${f.totalDamagedQuantity} rusak)`,
+            category: 'Inventaris',
+            module: 'facility_inventory',
+            icon: <Wrench className="w-4 h-4 text-amber-600 dark:text-amber-400" />,
+          });
+        }
+      }
+    }
+
     if (canRoleAccessModule(role, 'master_data', roleModuleAccess)) {
       for (const b of masterBahan) {
         if (
@@ -297,6 +323,26 @@ export const Header: React.FC<HeaderProps> = ({
       }
     }
 
+    if (canRoleAccessModule(role, 'direct_whatsapp', roleModuleAccess)) {
+      for (const wa of directWhatsAppContacts) {
+        if (
+          wa.name.toLowerCase().includes(q) ||
+          wa.phone.toLowerCase().includes(q) ||
+          (wa.organizationName || '').toLowerCase().includes(q) ||
+          (wa.roleOrUnit || '').toLowerCase().includes(q)
+        ) {
+          results.push({
+            id: `wa-${wa.id}`,
+            title: `${wa.name} (${wa.phone})`,
+            subtitle: `${wa.roleOrUnit || 'Kontak WA'}${wa.organizationName ? ` · ${wa.organizationName}` : ''}`,
+            category: 'Direct WhatsApp',
+            module: 'direct_whatsapp',
+            icon: <MessageCircle className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />,
+          });
+        }
+      }
+    }
+
     return results.slice(0, 10);
   }, [
     searchQuery,
@@ -306,9 +352,11 @@ export const Header: React.FC<HeaderProps> = ({
     institutions,
     menuItems,
     masterBahan,
+    facilityInventoryItems,
     purchaseOrders,
     masterVolunteers,
     masterSuppliers,
+    directWhatsAppContacts,
   ]);
 
   useEffect(() => {

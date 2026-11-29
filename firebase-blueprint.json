@@ -632,6 +632,52 @@
         "status": { "type": "string", "maxLength": 30 }
       },
       "required": ["id", "sppgId", "settingKey", "settingCategory", "status"]
+    },
+    "FacilityInventory": {
+      "title": "FacilityInventory",
+      "description": "SPPG equipment and facility inventory with procurement date and condition counts",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "sppgId": { "type": "string", "maxLength": 64 },
+        "code": { "type": "string", "maxLength": 50 },
+        "name": { "type": "string", "maxLength": 150 },
+        "category": { "type": "string", "maxLength": 80 },
+        "location": { "type": "string", "maxLength": 120 },
+        "unit": { "type": "string", "maxLength": 40 },
+        "procurementDate": { "type": "string", "maxLength": 30 },
+        "totalQuantity": { "type": "number" },
+        "goodQuantity": { "type": "number" },
+        "needsRepairQuantity": { "type": "number" },
+        "totalDamagedQuantity": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 500 },
+        "photoUrl": { "type": "string", "maxLength": 200000 },
+        "updatedAt": { "type": "string", "maxLength": 40 },
+        "updatedBy": { "type": "string", "maxLength": 120 }
+      },
+      "required": ["id", "sppgId", "code", "name", "procurementDate", "totalQuantity", "goodQuantity", "needsRepairQuantity", "totalDamagedQuantity"]
+    },
+    "DirectWhatsAppContact": {
+      "title": "DirectWhatsAppContact",
+      "description": "Configured Direct WhatsApp recipient directory across 4 SPPG stakeholder categories",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "sppgId": { "type": "string", "maxLength": 64 },
+        "category": { "type": "string", "enum": ["internal_sppg", "yayasan", "pic_lembaga", "mitra_supplier"] },
+        "name": { "type": "string", "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "roleOrUnit": { "type": "string", "maxLength": 120 },
+        "organizationName": { "type": "string", "maxLength": 150 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "isActive": { "type": "boolean" },
+        "sourceType": { "type": "string", "enum": ["manual", "master_sync"] },
+        "sourceRefId": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "maxLength": 40 },
+        "updatedBy": { "type": "string", "maxLength": 120 }
+      },
+      "required": ["id", "sppgId", "category", "name", "phone", "isActive"]
     }
   },
   "firestore": {
@@ -798,6 +844,14 @@
     "/app_settings/{settingId}": {
       "schema": { "$ref": "#/entities/AppSetting" },
       "description": "39. Global application configurations and flags"
+    },
+    "/facility_inventory/{itemId}": {
+      "schema": { "$ref": "#/entities/FacilityInventory" },
+      "description": "40. SPPG facility and equipment inventory condition monitoring"
+    },
+    "/whatsapp_contacts/{contactId}": {
+      "schema": { "$ref": "#/entities/DirectWhatsAppContact" },
+      "description": "41. Direct WhatsApp recipient directory (Internal SPPG, Yayasan, PIC Lembaga, Mitra Suplier)"
     }
   }
 }

@@ -1,14 +1,40 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
-import path from 'path';
-import {defineConfig} from 'vite';
+import {defineConfig, type Plugin} from 'vite';
+
+const BUILD_ID = new Date().toISOString().replace(/[-:.TZ]/g, '').slice(0, 14);
+const BUILT_AT = new Date().toISOString();
+
+function buildVersionPlugin(): Plugin {
+  return {
+    name: 'esppg-build-version',
+    generateBundle() {
+      this.emitFile({
+        type: 'asset',
+        fileName: 'version.json',
+        source: JSON.stringify({buildId: BUILD_ID, builtAt: BUILT_AT}, null, 2),
+      });
+    },
+    configureServer(server) {
+      server.middlewares.use('/version.json', (_req, res) => {
+        res.setHeader('Content-Type', 'application/json');
+        res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+        res.end(JSON.stringify({buildId: BUILD_ID, builtAt: BUILT_AT}));
+      });
+    },
+  };
+}
 
 export default defineConfig(() => {
   return {
-    plugins: [react(), tailwindcss()],
+    plugins: [react(), tailwindcss(), buildVersionPlugin()],
+    define: {
+      __APP_BUILD_ID__: JSON.stringify(BUILD_ID),
+      __APP_BUILT_AT__: JSON.stringify(BUILT_AT),
+    },
     resolve: {
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': import.meta.dirname,
       },
     },
     server: {

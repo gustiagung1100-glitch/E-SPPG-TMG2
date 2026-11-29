@@ -23,6 +23,7 @@ import { NutritionMenuModule } from './components/modules/NutritionMenuModule';
 import { InstitutionsModule } from './components/modules/InstitutionsModule';
 import { ProcurementModule } from './components/modules/ProcurementModule';
 import { InventoryModule } from './components/modules/InventoryModule';
+import { FacilityInventoryModule } from './components/modules/FacilityInventoryModule';
 import { ProductionModule } from './components/modules/ProductionModule';
 import { DistributionModule } from './components/modules/DistributionModule';
 import { PICIncentiveModule } from './components/modules/PICIncentiveModule';
@@ -34,24 +35,27 @@ import { ReportsModule } from './components/modules/ReportsModule';
 import { SettingsModule } from './components/modules/SettingsModule';
 import { SupplierPortalModule } from './components/modules/SupplierPortalModule';
 import { MenuFlyerModule } from './components/modules/MenuFlyerModule';
+import { DirectWhatsAppModule } from './components/modules/DirectWhatsAppModule';
 
 const moduleTitles: Record<ModuleKey, string> = {
   dashboard: 'Dashboard Terpadu',
-  master_data: 'Master Data Terpadu (A-E)',
-  institutions: 'Modul Penerima Manfaat & Presensi',
-  menu: 'Perencanaan Menu & Gizi',
-  menu_flyer: 'Pembuat Flyer Menu Otomatis',
-  procurement: 'Modul PLOK — Operasional (RAB, PO, QC)',
+  master_data: 'Master Data Terpadu',
+  institutions: 'Penerima Manfaat',
+  menu: 'Tugas PLOG',
+  menu_flyer: 'Flyer Menu Otomatis',
+  procurement: 'Tugas PLOK',
   supplier_portal: 'Portal Mitra Rekanan Supplier & PO',
   inventory: 'Gudang & Stok Bahan Pangan',
-  production: 'Dapur & Produksi MBG',
+  facility_inventory: 'Inventaris & Fasilitas',
+  production: 'Tugas Divisi',
   distribution: 'Distribusi & Armada Pengiriman',
   pic_incentives: 'Insentif PIC Lembaga Penerima Manfaat',
   volunteer_incentives: 'Insentif Harian Relawan',
   petty_cash: 'Kas Petty Cash Operasional',
-  volunteers: 'Relawan & Presensi SDM',
+  volunteers: 'Presensi Relawan',
   letters: 'Tata Persuratan & SPK',
-  reports: 'Dokumentasi & Laporan BGN',
+  reports: 'Cetak Laporan',
+  direct_whatsapp: 'Pengaturan & Kirim Direct WhatsApp',
   settings: 'Pengaturan SPPG & Hak Akses',
 };
 
@@ -60,8 +64,12 @@ interface MainContentProps {
   navigateToModule: (module: ModuleKey) => void;
 }
 
+const BUILD_ID_LABEL = typeof __APP_BUILD_ID__ !== 'undefined' ? __APP_BUILD_ID__ : 'dev';
+
 const MainContent: React.FC<MainContentProps> = ({ activeModule, navigateToModule }) => {
   const { currentUser, roleModuleAccess, isDataHydrating } = useApp();
+  const [hasNewerDeployment, setHasNewerDeployment] = useState<boolean>(false);
+  const [serverBuildId, setServerBuildId] = useState<string | null>(null);
   const [activeSubTabTitle, setActiveSubTabTitle] = useState<string | undefined>(undefined);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(() => {
     try {
@@ -133,6 +141,34 @@ const MainContent: React.FC<MainContentProps> = ({ activeModule, navigateToModul
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isMobileSidebarOpen]);
 
+  // Non-destructive check for newer published build (does NOT touch user storage)
+  React.useEffect(() => {
+    if (!import.meta.env.PROD || typeof __APP_BUILD_ID__ === 'undefined') return;
+    let cancelled = false;
+    const checkBuildVersion = async () => {
+      try {
+        const res = await fetch(`/version.json?t=${Date.now()}`, { cache: 'no-store' });
+        if (!res.ok) return;
+        const payload = (await res.json()) as { buildId?: string };
+        if (!cancelled && payload?.buildId && payload.buildId !== __APP_BUILD_ID__) {
+          setServerBuildId(payload.buildId);
+          setHasNewerDeployment(true);
+        }
+      } catch {
+        // Ignore network/offline errors
+      }
+    };
+    checkBuildVersion();
+    const onFocus = () => {
+      checkBuildVersion();
+    };
+    window.addEventListener('focus', onFocus);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('focus', onFocus);
+    };
+  }, []);
+
   const renderModule = () => {
     // Defense-in-depth RBAC boundary check
     if (!canRoleAccessModule(currentUser.role, activeModule, roleModuleAccess)) {
@@ -160,6 +196,8 @@ const MainContent: React.FC<MainContentProps> = ({ activeModule, navigateToModul
         return <SupplierPortalModule />;
       case 'inventory':
         return <InventoryModule />;
+      case 'facility_inventory':
+        return <FacilityInventoryModule onNavigate={mod => navigateToModule(mod)} />;
       case 'production':
         return <ProductionModule />;
       case 'distribution':
@@ -176,6 +214,8 @@ const MainContent: React.FC<MainContentProps> = ({ activeModule, navigateToModul
         return <LettersModule />;
       case 'reports':
         return <ReportsModule onNavigate={mod => navigateToModule(mod)} />;
+      case 'direct_whatsapp':
+        return <DirectWhatsAppModule />;
       case 'settings':
         return <SettingsModule />;
       default:
@@ -213,6 +253,22 @@ const MainContent: React.FC<MainContentProps> = ({ activeModule, navigateToModul
             }}
           />
 
+          {/* Non-blocking New Build Notification Banner */}
+          {hasNewerDeployment && (
+            <div className="bg-blue-900 text-white px-4 py-2 text-xs flex flex-wrap items-center justify-between gap-2 print:hidden">
+              <span>
+                Versi aplikasi terbaru ({serverBuildId}) sudah tersedia di server. Data tersimpan tetap aman saat memuat ulang.
+              </span>
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                className="px-3 py-1 rounded-lg bg-white text-blue-950 font-bold hover:bg-blue-50 transition cursor-pointer"
+              >
+                Muat Versi Terbaru
+              </button>
+            </div>
+          )}
+
           {/* Main Body with Spacious Layout */}
           <main className="flex-1 p-4 sm:p-6 lg:p-7 max-w-7xl w-full mx-auto">
             {/* Dynamic Module Component with Smooth Page Transition & Skeleton Loading */}
@@ -231,8 +287,11 @@ const MainContent: React.FC<MainContentProps> = ({ activeModule, navigateToModul
               <div>
                 <strong>E-SPPG TMG2</strong> © 2026 Yayasan Hafshawaty · SPPG Probolinggo Krejengan Temenggungan 2
               </div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                Program Makan Bergizi Gratis (MBG) BGN
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-2">
+                <span>Program Makan Bergizi Gratis (MBG) BGN</span>
+                <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
+                  Build {BUILD_ID_LABEL}
+                </span>
               </div>
             </div>
           </footer>

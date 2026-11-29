@@ -262,10 +262,10 @@ export const NutritionMenuModule: React.FC = () => {
     const labels: Record<SubModuleTab, string> = {
       menu_bahan: 'Perencanaan Menu oleh PLOG & Bahan (BDD)',
       gramasi_item: 'Gramasi Item Menu (Porsi Kecil & Besar)',
-      kandungan_gizi: 'Evaluasi Kandungan Gizi (TKPI)',
-      food_cost: 'Analisis Food Cost & Pagu BGN',
-      jobdesk_divisi: 'Jobdesk Divisi & SOP',
-      daftar_rekap: 'Daftar Menu & Rekap Mingguan/Bulanan',
+      kandungan_gizi: 'Kandungan Gizi Menu',
+      food_cost: 'Food Cost Menu',
+      jobdesk_divisi: 'Jobdesk Divisi',
+      daftar_rekap: 'Daftar & Rekap Menu',
     };
     window.dispatchEvent(
       new CustomEvent('sppg-subtab-change', {
@@ -2396,141 +2396,250 @@ export const NutritionMenuModule: React.FC = () => {
 
   return (
     <div className="space-y-5">
-      {/* Compact Institutional Header */}
-      <div className="bg-white dark:bg-slate-900 px-5 py-4 rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-10 h-10 rounded-xl bg-[#1E3A8A] text-white flex items-center justify-center shadow-xs shrink-0">
-            <UtensilsCrossed className="w-5 h-5 text-teal-300" />
-          </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#1E3A8A]/10 text-[#1E3A8A] dark:bg-blue-950 dark:text-blue-300 font-mono tracking-wider">
-                MODUL PLOG
-              </span>
-              <span className="text-[11px] text-slate-600 dark:text-slate-400 font-semibold">• BGN AKG 2026</span>
+      {/* Integrated Header & 2-Row Glassmorphism Navigation Container */}
+      <div className="relative overflow-hidden rounded-[20px] bg-gradient-to-br from-[#0F1E4A] via-[#172C6B] to-[#1E3A8A] text-white border border-blue-800/70 shadow-lg p-4 sm:p-5 space-y-4">
+        {/* Baris 1: Identitas Modul & Kontrol Aksi Utama */}
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="w-11 h-11 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15 text-white flex items-center justify-center shadow-sm shrink-0">
+              <UtensilsCrossed className="w-5 h-5 text-[#2DD4BF]" />
             </div>
-            <h2 className="text-lg font-extrabold text-slate-900 dark:text-white tracking-tight truncate">
-              Perencanaan Menu, Gizi &amp; Rekapitulasi PLOG
-            </h2>
-            <p className="text-xs text-slate-600 dark:text-slate-400 truncate">
-              Gramasi porsi, kebutuhan bahan BDD, evaluasi TKPI, Food Cost, SOP Divisi &amp; Rekap Mingguan/Bulanan
-            </p>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 text-[11px] font-semibold text-blue-200/90">
+                <span className="font-bold tracking-wider text-[#2DD4BF]">TUGAS PLOG</span>
+                <span aria-hidden="true">·</span>
+                <span>BGN AKG 2026</span>
+              </div>
+              <h2 className="text-lg sm:text-xl font-extrabold text-white tracking-tight truncate">
+                Tugas PLOG
+              </h2>
+              <p className="text-xs text-blue-100/80 truncate">
+                Gramasi porsi, kebutuhan bahan BDD, evaluasi TKPI, Food Cost, SOP Divisi &amp; Rekap Mingguan/Bulanan
+              </p>
+            </div>
           </div>
-        </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          {/* Menu Selector Dropdown */}
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-bold text-slate-600 dark:text-slate-400 hidden sm:inline">Menu Aktif:</span>
-            <select
-              value={selectedMenuId}
-              onChange={e => setSelectedMenuId(e.target.value)}
-              className="px-3 py-2 text-xs font-bold rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white max-w-[240px]"
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {/* Menu Selector Dropdown */}
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-semibold text-blue-100/90 hidden sm:inline">Menu Aktif:</span>
+              <select
+                value={selectedMenuId}
+                onChange={e => setSelectedMenuId(e.target.value)}
+                aria-label="Pilih Menu Aktif"
+                className="min-h-[38px] px-3 py-2 text-xs font-bold rounded-xl border border-white/20 bg-white/10 backdrop-blur-md text-white max-w-[240px] cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#2DD4BF]/70"
+              >
+                {menuItems.map(m => (
+                  <option key={m.id} value={m.id} className="bg-slate-900 text-white">
+                    {m.menuCode} - {m.animalProtein} ({m.dayName})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setIsZScoreModalOpen(true)}
+              className="min-h-[38px] inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#0D9488] hover:bg-teal-600 text-white rounded-xl text-xs font-bold shadow-sm transition-all duration-200 whitespace-nowrap shrink-0 cursor-pointer"
             >
-              {menuItems.map(m => (
-                <option key={m.id} value={m.id}>
-                  {m.menuCode} - {m.animalProtein} ({m.dayName})
-                </option>
-              ))}
-            </select>
+              <HeartPulse className="w-4 h-4 shrink-0" />
+              <span>Kalkulator Z-Score</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setNewMenuForm(prev => ({
+                  ...prev,
+                  date: prev.date || new Date().toISOString().slice(0, 10),
+                  menuCode:
+                    prev.menuCode && !menuItems.some(m => m.menuCode === prev.menuCode)
+                      ? prev.menuCode
+                      : buildSuggestedMenuCode(menuItems),
+                  customFields: getInitialCustomFieldValues(menuFormSchema),
+                }));
+                setIsCreateMenuModalOpen(true);
+              }}
+              className="min-h-[38px] inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#2563EB] hover:bg-blue-500 text-white border border-blue-400/40 rounded-xl text-xs font-bold shadow-sm transition-all duration-200 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Plus className="w-4 h-4 shrink-0" />
+              <span>Menu Baru</span>
+            </button>
           </div>
-
-          <button
-            type="button"
-            onClick={() => setIsZScoreModalOpen(true)}
-            className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-2 bg-[#0D9488] hover:bg-teal-700 text-white rounded-xl text-xs font-bold shadow-xs transition-all duration-200 cursor-pointer"
-          >
-            <HeartPulse className="w-4 h-4" />
-            <span>Kalkulator Z-Score</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setNewMenuForm(prev => ({
-                ...prev,
-                date: prev.date || new Date().toISOString().slice(0, 10),
-                menuCode:
-                  prev.menuCode && !menuItems.some(m => m.menuCode === prev.menuCode)
-                    ? prev.menuCode
-                    : buildSuggestedMenuCode(menuItems),
-                customFields: getInitialCustomFieldValues(menuFormSchema),
-              }));
-              setIsCreateMenuModalOpen(true);
-            }}
-            className="min-h-[38px] inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#1E3A8A] hover:bg-blue-800 text-white rounded-xl text-xs font-bold shadow-xs transition-all duration-200 cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Menu Baru</span>
-          </button>
         </div>
+
+        {/* Baris 2: Segmented Glassmorphism Sub-Menu Navigation (A - F) */}
+        {hasPermission('menu', 'view') && (
+          <nav
+            aria-label="Navigasi Submenu Tugas PLOG"
+            className="pt-3 border-t border-white/15"
+          >
+            <div className="p-1.5 rounded-2xl bg-[#0B1739]/55 backdrop-blur-md border border-white/15 flex flex-nowrap lg:flex-wrap items-center gap-1.5 overflow-x-auto no-scrollbar">
+              {[
+                {
+                  key: 'menu_bahan' as SubModuleTab,
+                  label: 'A. Perencanaan Menu & Bahan',
+                  icon: <UtensilsCrossed className="w-4 h-4 shrink-0" />,
+                  badge: `${ingredientsCalculated.length} Bahan`,
+                },
+                {
+                  key: 'gramasi_item' as SubModuleTab,
+                  label: 'B. Gramasi Item Menu',
+                  icon: <Scale className="w-4 h-4 shrink-0" />,
+                  badge: `${grammageDrafts.length} Item`,
+                },
+                {
+                  key: 'kandungan_gizi' as SubModuleTab,
+                  label: 'C. Kandungan Gizi Menu',
+                  icon: <Apple className="w-4 h-4 shrink-0" />,
+                  badge: nutritionTarget.isConfigured ? 'Target AKG Aktif' : 'Belum Konfig',
+                },
+                {
+                  key: 'food_cost' as SubModuleTab,
+                  label: 'D. Food Cost Menu',
+                  icon: <Coins className="w-4 h-4 shrink-0" />,
+                  badge: `${percentToCapAvg.toFixed(1)}% Pagu`,
+                },
+                {
+                  key: 'jobdesk_divisi' as SubModuleTab,
+                  label: 'E. Jobdesk Divisi',
+                  icon: <Layers className="w-4 h-4 shrink-0" />,
+                  badge: `${currentMenuJobdesks.length} Divisi`,
+                },
+                {
+                  key: 'daftar_rekap' as SubModuleTab,
+                  label: 'F. Daftar & Rekap Menu',
+                  icon: <CalendarDays className="w-4 h-4 shrink-0" />,
+                  badge: `${menuItems.length} Menu`,
+                },
+              ].map(tab => {
+                const isActive = activeTab === tab.key;
+                return (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    aria-current={isActive ? 'page' : undefined}
+                    onClick={() => setActiveTab(tab.key)}
+                    className={`relative min-h-[42px] inline-flex items-center justify-between gap-2.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer ${
+                      isActive
+                        ? 'bg-[#2563EB] text-white shadow-md shadow-blue-950/40 border border-blue-400/50'
+                        : 'bg-[#10214F]/45 text-slate-200/85 hover:bg-white/10 hover:text-white border border-white/15'
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      <span className={isActive ? 'text-[#2DD4BF]' : 'text-blue-200/80'}>
+                        {tab.icon}
+                      </span>
+                      <span>{tab.label}</span>
+                    </span>
+                    {tab.badge && (
+                      <span
+                        className={`px-2 py-0.5 rounded-lg text-[10px] font-bold tabular-nums shrink-0 ${
+                          isActive
+                            ? 'bg-white/20 text-white'
+                            : 'bg-white/10 text-blue-100/90 border border-white/10'
+                        }`}
+                      >
+                        {tab.badge}
+                      </span>
+                    )}
+                    {isActive && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute inset-x-3 bottom-0 h-[3px] rounded-full bg-[#2DD4BF]"
+                      />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </nav>
+        )}
       </div>
 
-      {/* Metric Context Bar: Sasaran Penerima & Pagu Anggaran (Uniform Equal-Height Cards) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col justify-between h-full transition-all duration-200">
+      {/* Metric Context Bar: Sasaran Penerima & Pagu Anggaran (Redesigned 20px Cards) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5 items-stretch">
+        <div className="group bg-white dark:bg-slate-900 p-5 rounded-[20px] border border-blue-100/90 dark:border-slate-800 shadow-[0_8px_24px_-6px_rgba(30,58,138,0.08)] hover:shadow-[0_14px_30px_-8px_rgba(30,58,138,0.14)] hover:-translate-y-0.5 transition-all duration-200 flex flex-col justify-between h-full">
           <div>
-            <div className="text-[11px] text-slate-600 dark:text-slate-400 uppercase font-bold flex items-center justify-between">
-              <span>Porsi Kecil (TK/SD 1-3)</span>
-              <Scale className="w-4 h-4 text-[#1E3A8A] dark:text-sky-400" />
+            <div className="flex items-start justify-between gap-3">
+              <span className="text-xs font-bold text-slate-600 dark:text-slate-300 leading-snug">
+                Porsi Kecil (TK/SD 1-3)
+              </span>
+              <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-[#1E3A8A] dark:text-sky-400 flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105">
+                <Users2 className="w-5 h-5" />
+              </div>
             </div>
-            <div className="text-2xl font-black text-[#1E3A8A] dark:text-sky-300 mt-1.5 tabular-nums">
-              {formatNumber(quotaSmall)} Siswa
+            <div className="text-2xl sm:text-[28px] font-extrabold tracking-tight text-[#1E3A8A] dark:text-sky-300 mt-3 tabular-nums leading-tight">
+              {formatNumber(quotaSmall)}{' '}
+              <span className="text-sm font-bold text-slate-500 dark:text-slate-400">Siswa</span>
             </div>
           </div>
-          <div className="text-[11px] text-slate-600 dark:text-slate-400 mt-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+          <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mt-3.5 pt-3 border-t border-slate-100 dark:border-slate-800">
             Gramasi anak 60-70% standar
           </div>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col justify-between h-full transition-all duration-200">
+        <div className="group bg-gradient-to-br from-white to-sky-50/70 dark:from-slate-900 dark:to-slate-900 p-5 rounded-[20px] border border-sky-100/90 dark:border-slate-800 shadow-[0_8px_24px_-6px_rgba(13,148,136,0.08)] hover:shadow-[0_14px_30px_-8px_rgba(13,148,136,0.15)] hover:-translate-y-0.5 transition-all duration-200 flex flex-col justify-between h-full">
           <div>
-            <div className="text-[11px] text-slate-600 dark:text-slate-400 uppercase font-bold flex items-center justify-between">
-              <span>Porsi Besar (SD 4-6, SMP/SMA)</span>
-              <Scale className="w-4 h-4 text-[#0D9488]" />
+            <div className="flex items-start justify-between gap-3">
+              <span className="text-xs font-bold text-slate-600 dark:text-slate-300 leading-snug">
+                Porsi Besar (SD 4-6, SMP/SMA)
+              </span>
+              <div className="w-10 h-10 rounded-xl bg-teal-50 dark:bg-teal-950/60 text-[#0D9488] dark:text-teal-400 flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105">
+                <Scale className="w-5 h-5" />
+              </div>
             </div>
-            <div className="text-2xl font-black text-[#0D9488] dark:text-teal-300 mt-1.5 tabular-nums">
-              {formatNumber(quotaLarge)} Siswa
+            <div className="text-2xl sm:text-[28px] font-extrabold tracking-tight text-[#0D9488] dark:text-teal-300 mt-3 tabular-nums leading-tight">
+              {formatNumber(quotaLarge)}{' '}
+              <span className="text-sm font-bold text-slate-500 dark:text-slate-400">Siswa</span>
             </div>
           </div>
-          <div className="text-[11px] text-slate-600 dark:text-slate-400 mt-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+          <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mt-3.5 pt-3 border-t border-slate-100 dark:border-slate-800">
             Gramasi standar remaja 100%
           </div>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col justify-between h-full transition-all duration-200">
+        <div className="group bg-gradient-to-br from-white to-blue-50/70 dark:from-slate-900 dark:to-slate-900 p-5 rounded-[20px] border border-blue-100/90 dark:border-slate-800 shadow-[0_8px_24px_-6px_rgba(30,58,138,0.08)] hover:shadow-[0_14px_30px_-8px_rgba(30,58,138,0.14)] hover:-translate-y-0.5 transition-all duration-200 flex flex-col justify-between h-full">
           <div>
-            <div className="text-[11px] text-slate-600 dark:text-slate-400 uppercase font-bold flex items-center justify-between">
-              <span>Pagu Anggaran (2 Kategori)</span>
-              <Coins className="w-4 h-4 text-[#0D9488]" />
-            </div>
-            <div className="mt-1.5 flex items-baseline gap-2 flex-wrap tabular-nums">
-              <span className="text-base sm:text-lg font-black text-[#1E3A8A] dark:text-sky-300 font-mono">
-                B: {formatRupiah(largeBudgetCap)}
+            <div className="flex items-start justify-between gap-3">
+              <span className="text-xs font-bold text-slate-600 dark:text-slate-300 leading-snug">
+                Pagu Anggaran (2 Kategori)
               </span>
-              <span className="text-slate-300 dark:text-slate-600">|</span>
-              <span className="text-base sm:text-lg font-black text-[#0D9488] dark:text-teal-300 font-mono">
-                K: {formatRupiah(smallBudgetCap)}
+              <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-[#1E3A8A] dark:text-sky-400 flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105">
+                <Coins className="w-5 h-5" />
+              </div>
+            </div>
+            <div className="mt-3 flex items-baseline gap-2.5 flex-wrap tabular-nums leading-tight">
+              <span className="text-lg sm:text-xl font-extrabold tracking-tight text-[#1E3A8A] dark:text-sky-300 font-mono">
+                B {formatRupiah(largeBudgetCap)}
+              </span>
+              <span className="text-slate-300 dark:text-slate-600 font-bold" aria-hidden="true">·</span>
+              <span className="text-lg sm:text-xl font-extrabold tracking-tight text-[#0D9488] dark:text-teal-300 font-mono">
+                K {formatRupiah(smallBudgetCap)}
               </span>
             </div>
           </div>
-          <div className="text-[11px] text-slate-600 dark:text-slate-400 mt-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-            Porsi Besar &amp; Kecil • Total {formatRupiah(totalBudgetCap)}
+          <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mt-3.5 pt-3 border-t border-slate-100 dark:border-slate-800 tabular-nums">
+            Porsi Besar &amp; Kecil · Total {formatRupiah(totalBudgetCap)}
           </div>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col justify-between h-full transition-all duration-200">
+        <div className="group bg-white dark:bg-slate-900 p-5 rounded-[20px] border border-blue-100/90 dark:border-slate-800 shadow-[0_8px_24px_-6px_rgba(30,58,138,0.08)] hover:shadow-[0_14px_30px_-8px_rgba(30,58,138,0.14)] hover:-translate-y-0.5 transition-all duration-200 flex flex-col justify-between h-full">
           <div>
-            <div className="text-[11px] text-slate-600 dark:text-slate-400 uppercase font-bold flex items-center justify-between">
-              <span>Realisasi Food Cost</span>
-              <DollarSign className="w-4 h-4 text-[#1E3A8A] dark:text-sky-400" />
+            <div className="flex items-start justify-between gap-3">
+              <span className="text-xs font-bold text-slate-600 dark:text-slate-300 leading-snug">
+                Realisasi Food Cost
+              </span>
+              <div className="w-10 h-10 rounded-xl bg-sky-50 dark:bg-sky-950/60 text-[#1E3A8A] dark:text-sky-400 flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105">
+                <DollarSign className="w-5 h-5" />
+              </div>
             </div>
-            <div className="text-2xl font-black text-slate-900 dark:text-white mt-1.5 tabular-nums">
+            <div className="text-2xl sm:text-[28px] font-extrabold tracking-tight text-slate-900 dark:text-white font-mono mt-3 tabular-nums leading-tight">
               {formatRupiah(Math.round(avgFoodCostPerPortion))}
             </div>
           </div>
           <div
-            className={`text-[11px] font-semibold mt-2 pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center gap-1 tabular-nums ${
+            className={`text-[11px] font-bold mt-3.5 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center gap-1.5 tabular-nums ${
               budgetDifferencePerPortion >= 0
                 ? 'text-[#0D9488] dark:text-teal-400'
                 : 'text-[#E11D48] dark:text-rose-400'
@@ -2614,76 +2723,6 @@ export const NutritionMenuModule: React.FC = () => {
             <span>Cetak</span>
           </button>
         </div>
-      </div>
-
-      {/* Responsive Pill Sub-Module Tabs (A - F) */}
-      <div className="flex flex-nowrap sm:flex-wrap items-center gap-2 overflow-x-auto no-scrollbar bg-white dark:bg-slate-900 p-2 rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-sm text-xs font-bold">
-        {[
-          {
-            key: 'menu_bahan' as SubModuleTab,
-            label: 'A. Perencanaan Menu & Bahan',
-            icon: <UtensilsCrossed className="w-3.5 h-3.5" />,
-            badge: `${ingredientsCalculated.length} Bahan`,
-          },
-          {
-            key: 'gramasi_item' as SubModuleTab,
-            label: 'B. Gramasi Item Menu',
-            icon: <Scale className="w-3.5 h-3.5" />,
-            badge: `${grammageDrafts.length} Item`,
-          },
-          {
-            key: 'kandungan_gizi' as SubModuleTab,
-            label: 'C. Kandungan Gizi (TKPI & AKG)',
-            icon: <Apple className="w-3.5 h-3.5" />,
-            badge: nutritionTarget.isConfigured ? 'Target AKG Aktif' : 'Belum Konfig',
-          },
-          {
-            key: 'food_cost' as SubModuleTab,
-            label: 'D. Food Cost & Pagu Anggaran',
-            icon: <Coins className="w-3.5 h-3.5" />,
-            badge: `${percentToCapAvg.toFixed(1)}% Pagu`,
-          },
-          {
-            key: 'jobdesk_divisi' as SubModuleTab,
-            label: 'E. Jobdesk Divisi & SOP',
-            icon: <Layers className="w-3.5 h-3.5" />,
-            badge: `${currentMenuJobdesks.length} Divisi`,
-          },
-          {
-            key: 'daftar_rekap' as SubModuleTab,
-            label: 'F. Daftar & Rekap Menu (Mingguan/Bulanan)',
-            icon: <CalendarDays className="w-3.5 h-3.5" />,
-            badge: `${menuItems.length} Menu`,
-          },
-        ].map(tab => {
-          const isActive = activeTab === tab.key;
-          return (
-            <button
-              key={tab.key}
-              type="button"
-              onClick={() => setActiveTab(tab.key)}
-              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg transition-all duration-200 ease-out active:scale-[0.98] whitespace-nowrap shrink-0 cursor-pointer ${
-                isActive
-                  ? 'bg-[#1E3A8A] text-white shadow-sm'
-                  : 'bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white border border-slate-200/70 dark:border-slate-700'
-              }`}
-            >
-              {tab.icon}
-              <span>{tab.label}</span>
-              {tab.badge && (
-                <span
-                  className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold tabular-nums ${
-                    isActive
-                      ? 'bg-white/20 text-white'
-                      : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700'
-                  }`}
-                >
-                  {tab.badge}
-                </span>
-              )}
-            </button>
-          );
-        })}
       </div>
 
       {/* ========================================================================= */}

@@ -718,7 +718,7 @@ export const VolunteersModule: React.FC = () => {
               <span>Manajemen SDM Dapur &amp; Pergantian Shift</span>
             </div>
             <h1 className="text-lg sm:text-xl xl:text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white mt-1 text-balance leading-snug">
-              Presensi &amp; Ketidakhadiran Relawan
+              Presensi Relawan
             </h1>
             <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 mt-1.5 max-w-2xl leading-relaxed">
               Pengelolaan kehadiran harian relawan 5 divisi dapur MBG, persetujuan ketidakhadiran relawan, penunjukan relawan pengganti shift, serta verifikasi kelayakan sanitasi higiene pangan.

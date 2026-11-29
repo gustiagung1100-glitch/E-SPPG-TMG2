@@ -25,6 +25,8 @@ import {
   HandCoins,
   Coins,
   X,
+  Wrench,
+  MessageCircle,
 } from 'lucide-react';
 import { SPPGLogo } from '../common/OfficialLogos';
 
@@ -47,7 +49,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   isMobileOpen,
   onCloseMobile,
 }) => {
-  const { currentUser, roleModuleAccess, inventory, purchaseOrders, volunteerAttendance, volunteerAbsences } = useApp();
+  const { currentUser, roleModuleAccess, inventory, facilityInventoryItems, purchaseOrders, volunteerAttendance, volunteerAbsences } = useApp();
 
   // Badges
   const isSupplier = currentUser.role === 'Supplier / Mitra Pangan';
@@ -59,6 +61,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
   ).length;
 
   const lowStockCount = inventory.filter(i => i.currentStock <= i.minimumStock).length;
+  const facilityIssueCount = facilityInventoryItems.filter(
+    f => f.needsRepairQuantity > 0 || f.totalDamagedQuantity > 0
+  ).length;
   const pendingPOCount = purchaseOrders.filter(
     p => p.status === 'Draft' || p.status === 'Menunggu Verifikasi Keuangan'
   ).length;
@@ -121,17 +126,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
       items: [
         {
           key: 'master_data',
-          label: 'Master Data Terpadu (A-E)',
+          label: 'Master Data Terpadu',
           icon: <Database className="w-4 h-4 shrink-0" />,
         },
         {
           key: 'institutions',
-          label: 'Modul Penerima Manfaat',
+          label: 'Penerima Manfaat',
           icon: <School className="w-4 h-4 shrink-0" />,
         },
         {
           key: 'menu',
-          label: 'Perencanaan Menu & Gizi',
+          label: 'Tugas PLOG',
           icon: <UtensilsCrossed className="w-4 h-4 shrink-0" />,
         },
         {
@@ -146,7 +151,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       items: [
         {
           key: 'procurement',
-          label: 'Modul PLOK (RAB, PO, QC)',
+          label: 'Tugas PLOK',
           icon: <ShoppingCart className="w-4 h-4 shrink-0" />,
           badge: pendingPOCount > 0 ? pendingPOCount : undefined,
           badgeColor: 'bg-amber-500 text-white',
@@ -165,6 +170,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
           badge: lowStockCount > 0 ? lowStockCount : undefined,
           badgeColor: 'bg-rose-500 text-white',
         },
+        {
+          key: 'facility_inventory',
+          label: 'Inventaris & Fasilitas',
+          icon: <Wrench className="w-4 h-4 shrink-0" />,
+          badge: facilityIssueCount > 0 ? facilityIssueCount : undefined,
+          badgeColor: 'bg-amber-500 text-white',
+        },
       ],
     },
     {
@@ -172,7 +184,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       items: [
         {
           key: 'production',
-          label: 'Dapur & Produksi MBG',
+          label: 'Tugas Divisi',
           icon: <Flame className="w-4 h-4 shrink-0" />,
         },
         {
@@ -202,7 +214,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         },
         {
           key: 'volunteers',
-          label: 'Relawan & Ketidakhadiran',
+          label: 'Presensi Relawan',
           icon: <Users2 className="w-4 h-4 shrink-0" />,
           badge: pendingAbsenceApprovalCount > 0 ? pendingAbsenceApprovalCount : undefined,
           badgeColor: 'bg-orange-500 text-white',
@@ -219,8 +231,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
         },
         {
           key: 'reports',
-          label: 'Dokumentasi & Laporan BGN',
+          label: 'Cetak Laporan',
           icon: <FileSpreadsheet className="w-4 h-4 shrink-0" />,
+        },
+        {
+          key: 'direct_whatsapp',
+          label: 'Direct WhatsApp',
+          icon: <MessageCircle className="w-4 h-4 shrink-0 text-emerald-400" />,
         },
         {
           key: 'settings',

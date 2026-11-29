@@ -61,7 +61,17 @@ import {
   RecipeCustomColumn,
   DivisionJobdesk,
   DashboardLayoutConfig,
+  FacilityInventoryItem,
+  DirectWhatsAppSender,
+  DirectWhatsAppContact,
 } from '../types';
+import {
+  buildInitialDirectWhatsAppSender,
+  buildInitialDirectWhatsAppContacts,
+  isValidWhatsAppNumber,
+  normalizeWhatsAppNumber,
+  DIRECT_WHATSAPP_CATEGORY_LABEL,
+} from './whatsappUtils';
 import {
   DASHBOARD_LAYOUT_STORAGE_KEY,
   buildDefaultDashboardLayoutConfig,
@@ -84,6 +94,8 @@ import {
   AUTH_SESSION_STORAGE_KEY,
   CURRENT_USER_STORAGE_KEY,
   ROLE_MODULE_ACCESS_STORAGE_KEY,
+  ROLE_MODULE_ACCESS_SCHEMA_STORAGE_KEY,
+  ROLE_MODULE_ACCESS_SCHEMA_VERSION,
   LOGIN_PATH,
   canRoleAccessModule,
   buildDefaultRoleModuleAccess,
@@ -127,6 +139,7 @@ import {
   sampleIngredientsMenu1,
   defaultDivisionJobdesks,
 } from './plogData';
+import { initialFacilityInventoryItems } from './facilityInventoryData';
 import { initialBeneficiaryNutritionRecords } from './beneficiaryNutritionData';
 import { calculateWHOZScore, validateNikFormat, normalizeNik } from './whoZScore';
 import { initialMaternalHealthRecords } from './maternalHealthData';
@@ -459,6 +472,33 @@ interface AppContextType {
   updateInventoryItem: (id: string, item: Partial<InventoryItem>) => Promise<void>;
   deleteInventoryItem: (id: string) => Promise<void>;
   adjustStock: (id: string, delta: number, reason: string) => Promise<void>;
+
+  // Modul Inventaris & Fasilitas SPPG
+  facilityInventoryItems: FacilityInventoryItem[];
+  addFacilityInventoryItem: (
+    item: Omit<FacilityInventoryItem, 'id' | 'updatedAt' | 'updatedBy'>
+  ) => Promise<{ ok: boolean; error?: string; item?: FacilityInventoryItem }>;
+  updateFacilityInventoryItem: (
+    id: string,
+    updates: Partial<Omit<FacilityInventoryItem, 'id' | 'updatedAt' | 'updatedBy'>>
+  ) => Promise<{ ok: boolean; error?: string; item?: FacilityInventoryItem }>;
+  deleteFacilityInventoryItem: (id: string) => Promise<void>;
+
+  // Modul Pengaturan & Kirim Direct WhatsApp
+  directWhatsAppSender: DirectWhatsAppSender;
+  updateDirectWhatsAppSender: (
+    sender: DirectWhatsAppSender
+  ) => Promise<{ ok: boolean; error?: string }>;
+  directWhatsAppContacts: DirectWhatsAppContact[];
+  addDirectWhatsAppContact: (
+    contact: Omit<DirectWhatsAppContact, 'id' | 'createdAt' | 'updatedAt' | 'updatedBy'>
+  ) => Promise<{ ok: boolean; error?: string; contact?: DirectWhatsAppContact }>;
+  updateDirectWhatsAppContact: (
+    id: string,
+    updates: Partial<Omit<DirectWhatsAppContact, 'id' | 'createdAt' | 'updatedAt' | 'updatedBy'>>
+  ) => Promise<{ ok: boolean; error?: string; contact?: DirectWhatsAppContact }>;
+  deleteDirectWhatsAppContact: (id: string) => Promise<void>;
+  syncDirectWhatsAppFromMaster: () => Promise<number>;
 
   // Mutasi & Opname Stok Terpusat (Single Source of Truth)
   stockMutations: StockMutation[];
@@ -2506,7 +2546,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [roleModuleAccess, setRoleModuleAccess] = useState<RoleModuleAccessMap>(() => {
     try {
       const saved = localStorage.getItem(ROLE_MODULE_ACCESS_STORAGE_KEY);
-      return saved ? sanitizeRoleModuleAccess(JSON.parse(saved)) : buildDefaultRoleModuleAccess();
+      const savedSchema = Number(localStorage.getItem(ROLE_MODULE_ACCESS_SCHEMA_STORAGE_KEY) || 1);
+      if (saved) {
+        const migrated = sanitizeRoleModuleAccess(JSON.parse(saved), savedSchema);
+        if (savedSchema < ROLE_MODULE_ACCESS_SCHEMA_VERSION) {
+          localStorage.setItem(
+            ROLE_MODULE_ACCESS_SCHEMA_STORAGE_KEY,
+            String(ROLE_MODULE_ACCESS_SCHEMA_VERSION)
+          );
+        }
+        return migrated;
+      }
+      localStorage.setItem(
+        ROLE_MODULE_ACCESS_SCHEMA_STORAGE_KEY,
+        String(ROLE_MODULE_ACCESS_SCHEMA_VERSION)
+      );
+      return buildDefaultRoleModuleAccess();
     } catch {
       return buildDefaultRoleModuleAccess();
     }
@@ -2860,6 +2915,60 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, []);
 
   const [inventory, setInventory] = useState<InventoryItem[]>(() => initialSupplyChainState.inventory);
+
+  const [facilityInventoryItems, setFacilityInventoryItems] = useState<FacilityInventoryItem[]>(() => {
+    try {
+      const saved = localStorage.getItem('esppg_facility_inventory_v1');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {
+      // Fallback
+    }
+    return initialFacilityInventoryItems;
+  });
+
+  const [directWhatsAppSender, setDirectWhatsAppSender] = useState<DirectWhatsAppSender>(() => {
+    try {
+      const saved = localStorage.getItem('esppg_direct_whatsapp_sender_v1');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === 'object' && typeof parsed.name === 'string') {
+          return {
+            name: parsed.name,
+            phone: String(parsed.phone || ''),
+            position: parsed.position ? String(parsed.position) : '',
+            includeSignature: parsed.includeSignature !== false,
+            defaultGreeting: parsed.defaultGreeting ? String(parsed.defaultGreeting) : '',
+            updatedAt: parsed.updatedAt,
+            updatedBy: parsed.updatedBy,
+          };
+        }
+      }
+    } catch {
+      // Fallback
+    }
+    return buildInitialDirectWhatsAppSender(sppgConfig);
+  });
+
+  const [directWhatsAppContacts, setDirectWhatsAppContacts] = useState<DirectWhatsAppContact[]>(() => {
+    try {
+      const saved = localStorage.getItem('esppg_direct_whatsapp_contacts_v1');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {
+      // Fallback
+    }
+    return buildInitialDirectWhatsAppContacts({
+      sppgConfig,
+      volunteers: masterVolunteers,
+      institutions,
+      suppliers: masterSuppliers,
+    });
+  });
 
   const [stockMutations, setStockMutations] = useState<StockMutation[]>(() => initialSupplyChainState.stockMutations);
 
@@ -3255,6 +3364,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   useEffect(() => {
     safeWriteLocalStorage(ROLE_MODULE_ACCESS_STORAGE_KEY, JSON.stringify(roleModuleAccess));
+    safeWriteLocalStorage(
+      ROLE_MODULE_ACCESS_SCHEMA_STORAGE_KEY,
+      String(ROLE_MODULE_ACCESS_SCHEMA_VERSION)
+    );
   }, [roleModuleAccess, safeWriteLocalStorage]);
 
   useEffect(() => {
@@ -3333,6 +3446,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   useEffect(() => {
     safeWriteLocalStorage('esppg_inventory', JSON.stringify(inventory));
   }, [inventory, safeWriteLocalStorage]);
+
+  useEffect(() => {
+    safeWriteLocalStorage('esppg_facility_inventory_v1', JSON.stringify(facilityInventoryItems));
+  }, [facilityInventoryItems, safeWriteLocalStorage]);
+
+  useEffect(() => {
+    safeWriteLocalStorage('esppg_direct_whatsapp_sender_v1', JSON.stringify(directWhatsAppSender));
+  }, [directWhatsAppSender, safeWriteLocalStorage]);
+
+  useEffect(() => {
+    safeWriteLocalStorage('esppg_direct_whatsapp_contacts_v1', JSON.stringify(directWhatsAppContacts));
+  }, [directWhatsAppContacts, safeWriteLocalStorage]);
 
   useEffect(() => {
     safeWriteLocalStorage('esppg_stock_mutations_v1', JSON.stringify(stockMutations));
@@ -3752,9 +3877,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         getDoc(doc(db, 'app_settings', 'role_module_access'))
           .then(snap => {
             if (snap.exists()) {
-              const cloudAccess = snap.data()?.accessMap;
+              const cloudPayload = snap.data();
+              const cloudAccess = cloudPayload?.accessMap;
+              const cloudSchemaVer =
+                typeof cloudPayload?.schemaVersion === 'number' ? cloudPayload.schemaVersion : 1;
               if (cloudAccess && typeof cloudAccess === 'object') {
-                setRoleModuleAccess(sanitizeRoleModuleAccess(cloudAccess));
+                setRoleModuleAccess(sanitizeRoleModuleAccess(cloudAccess, cloudSchemaVer));
               }
             }
           })
@@ -3776,14 +3904,105 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             // Keep localStorage dashboard config fallback if offline
           });
 
-        // Load persisted custom recipe columns from Firestore if available
-        getDoc(doc(db, 'recipes', 'custom_recipe_columns'))
+        // Load persisted Direct WhatsApp sender config from Firestore if available
+        getDoc(doc(db, 'app_settings', 'direct_whatsapp_sender'))
           .then(snap => {
             if (snap.exists()) {
-              const cloudCols = snap.data()?.columns;
-              if (Array.isArray(cloudCols)) {
-                setRecipeCustomColumns(cloudCols);
+              const cloudSender = snap.data() as Partial<DirectWhatsAppSender>;
+              if (cloudSender && typeof cloudSender.name === 'string' && typeof cloudSender.phone === 'string') {
+                setDirectWhatsAppSender({
+                  name: cloudSender.name,
+                  phone: cloudSender.phone,
+                  position: cloudSender.position || '',
+                  includeSignature: cloudSender.includeSignature !== false,
+                  defaultGreeting: cloudSender.defaultGreeting || '',
+                  updatedAt: cloudSender.updatedAt,
+                  updatedBy: cloudSender.updatedBy,
+                });
               }
+            }
+          })
+          .catch(() => {
+            // Keep localStorage Direct WhatsApp sender fallback if offline
+          });
+
+        // Load persisted SPPG organization profile (kop surat, yayasan, kepala SPPG)
+        getDoc(doc(db, 'sppg_profiles', 'default_sppg'))
+          .then(snap => {
+            if (snap.exists()) {
+              const cloudProfile = snap.data() as Partial<SPPGConfig> & { sppgId?: string };
+              if (cloudProfile && typeof cloudProfile === 'object') {
+                setSppgConfig(prev => ({
+                  ...prev,
+                  ...(cloudProfile.sppgName ? { sppgName: cloudProfile.sppgName } : {}),
+                  ...(cloudProfile.sppgId ? { sppgId: cloudProfile.sppgId } : {}),
+                  ...(cloudProfile.foundationName ? { foundationName: cloudProfile.foundationName } : {}),
+                  ...(cloudProfile.address ? { address: cloudProfile.address } : {}),
+                  ...(cloudProfile.village ? { village: cloudProfile.village } : {}),
+                  ...(cloudProfile.district ? { district: cloudProfile.district } : {}),
+                  ...(cloudProfile.regency ? { regency: cloudProfile.regency } : {}),
+                  ...(cloudProfile.province ? { province: cloudProfile.province } : {}),
+                  ...(cloudProfile.rtRw ? { rtRw: cloudProfile.rtRw } : {}),
+                  ...(cloudProfile.headOfSppg ? { headOfSppg: cloudProfile.headOfSppg } : {}),
+                  ...(cloudProfile.nutritionOfficer ? { nutritionOfficer: cloudProfile.nutritionOfficer } : {}),
+                  ...(cloudProfile.financeOfficer ? { financeOfficer: cloudProfile.financeOfficer } : {}),
+                  ...(cloudProfile.phone ? { phone: cloudProfile.phone } : {}),
+                  ...(cloudProfile.email ? { email: cloudProfile.email } : {}),
+                  ...(cloudProfile.programName ? { programName: cloudProfile.programName } : {}),
+                  ...(cloudProfile.nationalAgency ? { nationalAgency: cloudProfile.nationalAgency } : {}),
+                  ...(typeof cloudProfile.dailyPortionTarget === 'number'
+                    ? { dailyPortionTarget: cloudProfile.dailyPortionTarget }
+                    : {}),
+                  ...(typeof cloudProfile.smallPortionBudget === 'number'
+                    ? { smallPortionBudget: cloudProfile.smallPortionBudget }
+                    : {}),
+                  ...(typeof cloudProfile.largePortionBudget === 'number'
+                    ? { largePortionBudget: cloudProfile.largePortionBudget }
+                    : {}),
+                }));
+              }
+            }
+          })
+          .catch(() => {
+            // Keep localStorage fallback if offline
+          });
+
+        // Load persisted recipe ingredients & custom recipe columns from Firestore if available
+        getDocs(query(collection(db, 'recipes'), where('sppgId', '==', 'GFBQSYXD')))
+          .then(snap => {
+            if (snap.empty) return;
+            const cloudIngredientsPatch: Record<string, RecipeIngredient[]> = {};
+            let cloudCustomCols: RecipeCustomColumn[] | null = null;
+            snap.forEach(docSnap => {
+              const rData = docSnap.data();
+              if (docSnap.id === 'custom_recipe_columns' && Array.isArray(rData?.columns)) {
+                cloudCustomCols = rData.columns as RecipeCustomColumn[];
+              } else if (
+                docSnap.id.startsWith('menu_') &&
+                typeof rData?.menuId === 'string' &&
+                Array.isArray(rData?.ingredients)
+              ) {
+                cloudIngredientsPatch[rData.menuId] = rData.ingredients as RecipeIngredient[];
+              }
+            });
+            if (cloudCustomCols) {
+              setRecipeCustomColumns(cloudCustomCols);
+            }
+            if (Object.keys(cloudIngredientsPatch).length > 0) {
+              const nextMap = { ...menuIngredientsMapRef.current, ...cloudIngredientsPatch };
+              menuIngredientsMapRef.current = nextMap;
+              setMenuIngredientsMap(nextMap);
+              const qSmall = institutionsRef.current.reduce((s, i) => s + (i.smallPortions || 0), 0);
+              const qLarge = institutionsRef.current.reduce((s, i) => s + (i.largePortions || 0), 0);
+              const recomputed = recomputeMenuItemsFromRecipes(
+                menuItemsRef.current,
+                nextMap,
+                masterUnits,
+                qSmall,
+                qLarge
+              );
+              menuItemsRef.current = recomputed;
+              setMenuItems(recomputed);
             }
           })
           .catch(() => {
@@ -3926,6 +4145,29 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         try {
           const parsed = JSON.parse(e.newValue);
           if (Array.isArray(parsed)) setInventory(parsed);
+        } catch {
+          // Ignore
+        }
+      } else if (e.key === 'esppg_facility_inventory_v1' && e.newValue) {
+        try {
+          const parsed = JSON.parse(e.newValue);
+          if (Array.isArray(parsed)) setFacilityInventoryItems(parsed);
+        } catch {
+          // Ignore
+        }
+      } else if (e.key === 'esppg_direct_whatsapp_sender_v1' && e.newValue) {
+        try {
+          const parsed = JSON.parse(e.newValue);
+          if (parsed && typeof parsed === 'object' && typeof parsed.name === 'string') {
+            setDirectWhatsAppSender(parsed);
+          }
+        } catch {
+          // Ignore
+        }
+      } else if (e.key === 'esppg_direct_whatsapp_contacts_v1' && e.newValue) {
+        try {
+          const parsed = JSON.parse(e.newValue);
+          if (Array.isArray(parsed)) setDirectWhatsAppContacts(parsed);
         } catch {
           // Ignore
         }
@@ -4231,6 +4473,88 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return () => unsubLactating();
   }, [authReady, isAuthenticated]);
 
+  // Real-time Firestore listener for Facility & Equipment Inventory (facility_inventory)
+  useEffect(() => {
+    if (!authReady || !isAuthenticated || !auth.currentUser) return;
+    const facQuery = query(
+      collection(db, 'facility_inventory'),
+      where('sppgId', '==', 'GFBQSYXD')
+    );
+    const unsubFacility = onSnapshot(
+      facQuery,
+      snapshot => {
+        if (snapshot.empty) return;
+        const cloudItems: FacilityInventoryItem[] = [];
+        snapshot.forEach(docSnap => {
+          const data = docSnap.data() as FacilityInventoryItem & { sppgId?: string };
+          if (data && data.name && data.code) {
+            const good = Math.max(0, Math.round(toNonNegativeNumber(data.goodQuantity)));
+            const repair = Math.max(0, Math.round(toNonNegativeNumber(data.needsRepairQuantity)));
+            const damaged = Math.max(0, Math.round(toNonNegativeNumber(data.totalDamagedQuantity)));
+            cloudItems.push({
+              ...data,
+              id: data.id || docSnap.id,
+              goodQuantity: good,
+              needsRepairQuantity: repair,
+              totalDamagedQuantity: damaged,
+              totalQuantity: good + repair + damaged,
+            });
+          }
+        });
+        if (cloudItems.length === 0) return;
+        setFacilityInventoryItems(prev => {
+          const byId = new Map<string, FacilityInventoryItem>();
+          prev.forEach(item => byId.set(item.id, item));
+          cloudItems.forEach(cloud => byId.set(cloud.id, cloud));
+          return Array.from(byId.values());
+        });
+      },
+      err => {
+        console.warn('Firestore facility_inventory listener running in local fallback:', err?.message || err);
+      }
+    );
+    return () => unsubFacility();
+  }, [authReady, isAuthenticated]);
+
+  // Real-time Firestore listener for Direct WhatsApp Contacts (whatsapp_contacts)
+  useEffect(() => {
+    if (!authReady || !isAuthenticated || !auth.currentUser) return;
+    const waQuery = query(
+      collection(db, 'whatsapp_contacts'),
+      where('sppgId', '==', 'GFBQSYXD')
+    );
+    const unsubWhatsApp = onSnapshot(
+      waQuery,
+      snapshot => {
+        const changes = snapshot.docChanges();
+        if (changes.length === 0 && snapshot.empty) return;
+        setDirectWhatsAppContacts(prev => {
+          const byId = new Map<string, DirectWhatsAppContact>();
+          prev.forEach(item => byId.set(item.id, item));
+          changes.forEach(change => {
+            if (change.type === 'removed') {
+              byId.delete(change.doc.id);
+              return;
+            }
+            const data = change.doc.data() as DirectWhatsAppContact & { sppgId?: string };
+            if (data && data.name && data.phone && data.category) {
+              byId.set(data.id || change.doc.id, {
+                ...data,
+                id: data.id || change.doc.id,
+                isActive: data.isActive !== false,
+              });
+            }
+          });
+          return Array.from(byId.values());
+        });
+      },
+      err => {
+        console.warn('Firestore whatsapp_contacts listener running in local fallback:', err?.message || err);
+      }
+    );
+    return () => unsubWhatsApp();
+  }, [authReady, isAuthenticated]);
+
   // Re-validate session periodically or when whitelist/policy updates
   useEffect(() => {
     if (!authReady || !isAuthenticated) return;
@@ -4513,6 +4837,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           sanitizeFirestoreData({
             id: 'role_module_access',
             sppgId: 'GFBQSYXD',
+            schemaVersion: ROLE_MODULE_ACCESS_SCHEMA_VERSION,
             accessMap: roleModuleAccess,
             updatedAt: new Date().toISOString(),
             updatedBy: currentUser.name,
@@ -4525,6 +4850,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             id: 'dashboard_layout_config',
             sppgId: 'GFBQSYXD',
             config: dashboardLayoutConfig,
+            updatedAt: new Date().toISOString(),
+            updatedBy: currentUser.name,
+          }),
+          { merge: true }
+        ),
+        setDoc(
+          doc(db, 'sppg_profiles', 'default_sppg'),
+          sanitizeFirestoreData({
+            ...sppgConfig,
+            id: 'default_sppg',
+            sppgId: sppgConfig.sppgId || 'GFBQSYXD',
             updatedAt: new Date().toISOString(),
             updatedBy: currentUser.name,
           }),
@@ -5121,7 +5457,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // SPPG Settings Update
   const updateSPPGConfig = async (configUpdate: Partial<SPPGConfig>) => {
-    setSppgConfig(prev => ({ ...prev, ...configUpdate }));
+    const nextConfig: SPPGConfig = { ...sppgConfig, ...configUpdate };
+    setSppgConfig(nextConfig);
+    if (auth.currentUser) {
+      try {
+        await setDoc(
+          doc(db, 'sppg_profiles', 'default_sppg'),
+          sanitizeFirestoreData({
+            ...nextConfig,
+            id: 'default_sppg',
+            sppgId: nextConfig.sppgId || 'GFBQSYXD',
+            updatedAt: new Date().toISOString(),
+            updatedBy: currentUser.name,
+          }),
+          { merge: true }
+        );
+      } catch {
+        // Non-blocking fallback to LocalStorage
+      }
+    }
     await logAudit('UPDATE', 'settings', 'Memperbarui profil & konfigurasi umum SPPG TMG2');
     addToast('success', 'Pengaturan Tersimpan', 'Identitas organisasi SPPG berhasil diperbarui.');
   };
@@ -5137,9 +5491,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       addToast('error', 'Akses Ditolak', 'Hanya Admin Utama yang dapat mengubah pengaturan akses modul/menu.');
       return;
     }
-    const sanitized = sanitizeRoleModuleAccess(nextMap);
+    const sanitized = sanitizeRoleModuleAccess(nextMap, ROLE_MODULE_ACCESS_SCHEMA_VERSION);
     setRoleModuleAccess(sanitized);
     safeWriteLocalStorage(ROLE_MODULE_ACCESS_STORAGE_KEY, JSON.stringify(sanitized));
+    safeWriteLocalStorage(
+      ROLE_MODULE_ACCESS_SCHEMA_STORAGE_KEY,
+      String(ROLE_MODULE_ACCESS_SCHEMA_VERSION)
+    );
 
     if (auth.currentUser) {
       try {
@@ -5151,6 +5509,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             settingKey: 'role_module_access',
             settingCategory: 'rbac',
             status: 'Aktif',
+            schemaVersion: ROLE_MODULE_ACCESS_SCHEMA_VERSION,
             accessMap: sanitized,
             updatedAt: new Date().toISOString(),
             updatedBy: currentUser.name,
@@ -5182,6 +5541,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const defaults = buildDefaultRoleModuleAccess();
     setRoleModuleAccess(defaults);
     safeWriteLocalStorage(ROLE_MODULE_ACCESS_STORAGE_KEY, JSON.stringify(defaults));
+    safeWriteLocalStorage(
+      ROLE_MODULE_ACCESS_SCHEMA_STORAGE_KEY,
+      String(ROLE_MODULE_ACCESS_SCHEMA_VERSION)
+    );
 
     if (auth.currentUser) {
       try {
@@ -5193,6 +5556,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             settingKey: 'role_module_access',
             settingCategory: 'rbac',
             status: 'Aktif',
+            schemaVersion: ROLE_MODULE_ACCESS_SCHEMA_VERSION,
             accessMap: defaults,
             updatedAt: new Date().toISOString(),
             updatedBy: currentUser.name,
@@ -7353,6 +7717,496 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setInventory(prev => prev.filter(i => i.id !== id));
     await logAudit('DELETE', 'inventory', `Menghapus bahan gudang ID: ${id}`);
     addToast('warning', 'Bahan Dihapus', 'Item telah dihapus dari inventaris.');
+  };
+
+  // Facility & Equipment Inventory CRUD (Inventaris & Fasilitas SPPG)
+  const addFacilityInventoryItem = async (
+    input: Omit<FacilityInventoryItem, 'id' | 'updatedAt' | 'updatedBy'>
+  ): Promise<{ ok: boolean; error?: string; item?: FacilityInventoryItem }> => {
+    const cleanCode = (input.code || '').trim().slice(0, 50);
+    const cleanName = (input.name || '').trim().slice(0, 150);
+    const cleanCategory = (input.category || 'Peralatan Masak & Dapur').trim().slice(0, 80);
+    const cleanLocation = (input.location || 'Dapur Utama').trim().slice(0, 120);
+    const cleanUnit = (input.unit || 'Unit').trim().slice(0, 40);
+    const cleanDate = (input.procurementDate || '').trim().slice(0, 30);
+    const cleanNotes = (input.notes || '').trim().slice(0, 500);
+    const cleanPhotoUrl = (input.photoUrl || '').trim().slice(0, 200000);
+
+    if (!cleanCode) {
+      return { ok: false, error: 'Kode barang/fasilitas wajib diisi.' };
+    }
+    if (!cleanName) {
+      return { ok: false, error: 'Nama barang atau fasilitas wajib diisi.' };
+    }
+    if (!cleanDate) {
+      return { ok: false, error: 'Waktu pengadaan wajib diisi.' };
+    }
+
+    const goodQuantity = Math.max(0, Math.round(toNonNegativeNumber(input.goodQuantity)));
+    const needsRepairQuantity = Math.max(0, Math.round(toNonNegativeNumber(input.needsRepairQuantity)));
+    const totalDamagedQuantity = Math.max(0, Math.round(toNonNegativeNumber(input.totalDamagedQuantity)));
+    const computedTotal = goodQuantity + needsRepairQuantity + totalDamagedQuantity;
+
+    if (computedTotal <= 0) {
+      return {
+        ok: false,
+        error: 'Jumlah total barang/fasilitas minimal 1 unit (Berfungsi Baik + Perlu Perbaikan + Rusak Total).',
+      };
+    }
+
+    const newId = `fac-${Date.now()}`;
+    const nowLabel = new Date().toISOString().replace('T', ' ').slice(0, 19);
+    const newItem: FacilityInventoryItem = {
+      id: newId,
+      code: cleanCode,
+      name: cleanName,
+      category: cleanCategory,
+      location: cleanLocation,
+      unit: cleanUnit,
+      procurementDate: cleanDate,
+      totalQuantity: computedTotal,
+      goodQuantity,
+      needsRepairQuantity,
+      totalDamagedQuantity,
+      notes: cleanNotes,
+      ...(cleanPhotoUrl ? { photoUrl: cleanPhotoUrl } : {}),
+      updatedAt: nowLabel,
+      updatedBy: currentUser.name,
+    };
+
+    setFacilityInventoryItems(prev => [newItem, ...prev]);
+
+    if (auth.currentUser) {
+      try {
+        await setDoc(
+          doc(db, 'facility_inventory', newId),
+          sanitizeFirestoreData({ ...newItem, sppgId: 'GFBQSYXD' }),
+          { merge: true }
+        );
+      } catch (err) {
+        console.warn('Firestore write fallback for facility_inventory:', err);
+      }
+    }
+
+    await logAudit(
+      'CREATE',
+      'facility_inventory',
+      `Menambah inventaris fasilitas: ${newItem.name} (${newItem.totalQuantity} ${newItem.unit} — Baik: ${goodQuantity}, Perbaikan: ${needsRepairQuantity}, Rusak Total: ${totalDamagedQuantity})`
+    );
+    addToast(
+      'success',
+      'Inventaris & Fasilitas Tersimpan',
+      `${newItem.name} (${newItem.totalQuantity} ${newItem.unit}) berhasil dicatat.`
+    );
+    return { ok: true, item: newItem };
+  };
+
+  const updateFacilityInventoryItem = async (
+    id: string,
+    updates: Partial<Omit<FacilityInventoryItem, 'id' | 'updatedAt' | 'updatedBy'>>
+  ): Promise<{ ok: boolean; error?: string; item?: FacilityInventoryItem }> => {
+    const existing = facilityInventoryItems.find(item => item.id === id);
+    if (!existing) {
+      return { ok: false, error: 'Data barang/fasilitas tidak ditemukan.' };
+    }
+
+    const cleanCode = (updates.code ?? existing.code).trim().slice(0, 50);
+    const cleanName = (updates.name ?? existing.name).trim().slice(0, 150);
+    const cleanCategory = (updates.category ?? existing.category).trim().slice(0, 80);
+    const cleanLocation = (updates.location ?? existing.location).trim().slice(0, 120);
+    const cleanUnit = (updates.unit ?? existing.unit).trim().slice(0, 40);
+    const cleanDate = (updates.procurementDate ?? existing.procurementDate).trim().slice(0, 30);
+    const cleanNotes = (updates.notes ?? existing.notes ?? '').trim().slice(0, 500);
+    const rawPhoto = updates.photoUrl !== undefined ? updates.photoUrl : existing.photoUrl || '';
+    const cleanPhotoUrl = (rawPhoto || '').trim().slice(0, 200000);
+
+    if (!cleanCode) {
+      return { ok: false, error: 'Kode barang/fasilitas wajib diisi.' };
+    }
+    if (!cleanName) {
+      return { ok: false, error: 'Nama barang atau fasilitas wajib diisi.' };
+    }
+    if (!cleanDate) {
+      return { ok: false, error: 'Waktu pengadaan wajib diisi.' };
+    }
+
+    const goodQuantity = Math.max(
+      0,
+      Math.round(toNonNegativeNumber(updates.goodQuantity ?? existing.goodQuantity))
+    );
+    const needsRepairQuantity = Math.max(
+      0,
+      Math.round(toNonNegativeNumber(updates.needsRepairQuantity ?? existing.needsRepairQuantity))
+    );
+    const totalDamagedQuantity = Math.max(
+      0,
+      Math.round(toNonNegativeNumber(updates.totalDamagedQuantity ?? existing.totalDamagedQuantity))
+    );
+    const computedTotal = goodQuantity + needsRepairQuantity + totalDamagedQuantity;
+
+    if (computedTotal <= 0) {
+      return {
+        ok: false,
+        error: 'Jumlah total barang/fasilitas minimal 1 unit (Berfungsi Baik + Perlu Perbaikan + Rusak Total).',
+      };
+    }
+
+    const updatedItem: FacilityInventoryItem = {
+      ...existing,
+      code: cleanCode,
+      name: cleanName,
+      category: cleanCategory,
+      location: cleanLocation,
+      unit: cleanUnit,
+      procurementDate: cleanDate,
+      totalQuantity: computedTotal,
+      goodQuantity,
+      needsRepairQuantity,
+      totalDamagedQuantity,
+      notes: cleanNotes,
+      photoUrl: cleanPhotoUrl || undefined,
+      updatedAt: new Date().toISOString().replace('T', ' ').slice(0, 19),
+      updatedBy: currentUser.name,
+    };
+
+    setFacilityInventoryItems(prev => prev.map(item => (item.id === id ? updatedItem : item)));
+
+    if (auth.currentUser) {
+      try {
+        await setDoc(
+          doc(db, 'facility_inventory', id),
+          sanitizeFirestoreData({ ...updatedItem, sppgId: 'GFBQSYXD', photoUrl: cleanPhotoUrl })
+        );
+      } catch (err) {
+        console.warn('Firestore update fallback for facility_inventory:', err);
+      }
+    }
+
+    await logAudit(
+      'UPDATE',
+      'facility_inventory',
+      `Memperbarui inventaris fasilitas: ${updatedItem.name} (Total: ${computedTotal}, Baik: ${goodQuantity}, Perbaikan: ${needsRepairQuantity}, Rusak Total: ${totalDamagedQuantity})`
+    );
+    addToast(
+      'success',
+      'Data Fasilitas Diperbarui',
+      `${updatedItem.name} berhasil diperbarui.`
+    );
+    return { ok: true, item: updatedItem };
+  };
+
+  const deleteFacilityInventoryItem = async (id: string) => {
+    const target = facilityInventoryItems.find(item => item.id === id);
+    setFacilityInventoryItems(prev => prev.filter(item => item.id !== id));
+
+    if (auth.currentUser) {
+      try {
+        await deleteDoc(doc(db, 'facility_inventory', id));
+      } catch (err) {
+        console.warn('Firestore delete fallback for facility_inventory:', err);
+      }
+    }
+
+    await logAudit(
+      'DELETE',
+      'facility_inventory',
+      `Menghapus inventaris fasilitas: ${target?.name || id}`
+    );
+    addToast(
+      'warning',
+      'Data Fasilitas Dihapus',
+      `${target?.name || 'Item fasilitas'} telah dihapus dari daftar inventaris.`
+    );
+  };
+
+  const updateDirectWhatsAppSender = async (
+    sender: DirectWhatsAppSender
+  ): Promise<{ ok: boolean; error?: string }> => {
+    const cleanName = (sender.name || '').trim().slice(0, 120);
+    const cleanPhone = (sender.phone || '').trim().slice(0, 32);
+    const cleanPosition = (sender.position || '').trim().slice(0, 120);
+    const cleanGreeting = (sender.defaultGreeting || '').trim().slice(0, 300);
+
+    if (!cleanName) {
+      return { ok: false, error: 'Nama pengirim WhatsApp wajib diisi.' };
+    }
+    if (!isValidWhatsAppNumber(cleanPhone)) {
+      return {
+        ok: false,
+        error: 'Nomor WhatsApp pengirim tidak valid. Gunakan format seperti 081234567890 atau 6281234567890.',
+      };
+    }
+
+    const nowLabel = new Date().toISOString().replace('T', ' ').slice(0, 19);
+    const nextSender: DirectWhatsAppSender = {
+      name: cleanName,
+      phone: cleanPhone,
+      position: cleanPosition,
+      includeSignature: sender.includeSignature !== false,
+      defaultGreeting: cleanGreeting,
+      updatedAt: nowLabel,
+      updatedBy: currentUser.name,
+    };
+
+    setDirectWhatsAppSender(nextSender);
+
+    if (auth.currentUser) {
+      try {
+        await setDoc(
+          doc(db, 'app_settings', 'direct_whatsapp_sender'),
+          sanitizeFirestoreData({ ...nextSender, sppgId: 'GFBQSYXD' })
+        );
+      } catch (err) {
+        console.warn('Firestore write fallback for direct_whatsapp_sender:', err);
+      }
+    }
+
+    await logAudit(
+      'UPDATE',
+      'direct_whatsapp',
+      `Memperbarui pengirim Direct WhatsApp: ${nextSender.name} (${nextSender.phone})`
+    );
+    addToast(
+      'success',
+      'Pengirim WhatsApp Disimpan',
+      `${nextSender.name} (${nextSender.phone}) aktif sebagai identitas pengirim Direct WhatsApp.`
+    );
+    return { ok: true };
+  };
+
+  const addDirectWhatsAppContact = async (
+    contact: Omit<DirectWhatsAppContact, 'id' | 'createdAt' | 'updatedAt' | 'updatedBy'>
+  ): Promise<{ ok: boolean; error?: string; contact?: DirectWhatsAppContact }> => {
+    const cleanName = (contact.name || '').trim().slice(0, 120);
+    const cleanPhone = (contact.phone || '').trim().slice(0, 32);
+    const cleanRoleOrUnit = (contact.roleOrUnit || '').trim().slice(0, 120);
+    const cleanOrg = (contact.organizationName || '').trim().slice(0, 150);
+    const cleanNotes = (contact.notes || '').trim().slice(0, 300);
+
+    if (!cleanName) {
+      return { ok: false, error: 'Nama petugas/penerima wajib diisi.' };
+    }
+    if (!isValidWhatsAppNumber(cleanPhone)) {
+      return {
+        ok: false,
+        error: 'Nomor WhatsApp penerima tidak valid (minimal 8 digit, contoh: 081234567890).',
+      };
+    }
+
+    const normalizedNewPhone = normalizeWhatsAppNumber(cleanPhone);
+    const duplicate = directWhatsAppContacts.find(
+      c =>
+        c.category === contact.category &&
+        normalizeWhatsAppNumber(c.phone) === normalizedNewPhone
+    );
+    if (duplicate) {
+      return {
+        ok: false,
+        error: `Nomor tersebut sudah terdaftar di kategori ${DIRECT_WHATSAPP_CATEGORY_LABEL[contact.category]} atas nama "${duplicate.name}".`,
+      };
+    }
+
+    const nowLabel = new Date().toISOString().replace('T', ' ').slice(0, 19);
+    const newId = `wa_${contact.category}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const newContact: DirectWhatsAppContact = {
+      id: newId,
+      category: contact.category,
+      name: cleanName,
+      phone: cleanPhone,
+      roleOrUnit: cleanRoleOrUnit,
+      organizationName: cleanOrg,
+      notes: cleanNotes,
+      isActive: contact.isActive !== false,
+      sourceType: contact.sourceType || 'manual',
+      ...(contact.sourceRefId ? { sourceRefId: contact.sourceRefId } : {}),
+      createdAt: nowLabel,
+      updatedAt: nowLabel,
+      updatedBy: currentUser.name,
+    };
+
+    setDirectWhatsAppContacts(prev => [newContact, ...prev]);
+
+    if (auth.currentUser) {
+      try {
+        await setDoc(
+          doc(db, 'whatsapp_contacts', newId),
+          sanitizeFirestoreData({ ...newContact, sppgId: 'GFBQSYXD' })
+        );
+      } catch (err) {
+        console.warn('Firestore write fallback for whatsapp_contacts:', err);
+      }
+    }
+
+    await logAudit(
+      'CREATE',
+      'direct_whatsapp',
+      `Menambah kontak Direct WhatsApp [${DIRECT_WHATSAPP_CATEGORY_LABEL[newContact.category]}]: ${newContact.name} (${newContact.phone})`
+    );
+    addToast(
+      'success',
+      'Kontak Penerima Ditambahkan',
+      `${newContact.name} berhasil ditambahkan ke kategori ${DIRECT_WHATSAPP_CATEGORY_LABEL[newContact.category]}.`
+    );
+    return { ok: true, contact: newContact };
+  };
+
+  const updateDirectWhatsAppContact = async (
+    id: string,
+    updates: Partial<Omit<DirectWhatsAppContact, 'id' | 'createdAt' | 'updatedAt' | 'updatedBy'>>
+  ): Promise<{ ok: boolean; error?: string; contact?: DirectWhatsAppContact }> => {
+    const existing = directWhatsAppContacts.find(c => c.id === id);
+    if (!existing) {
+      return { ok: false, error: 'Data kontak penerima tidak ditemukan.' };
+    }
+
+    const cleanName = (updates.name ?? existing.name).trim().slice(0, 120);
+    const cleanPhone = (updates.phone ?? existing.phone).trim().slice(0, 32);
+    const cleanRoleOrUnit = (updates.roleOrUnit ?? existing.roleOrUnit ?? '').trim().slice(0, 120);
+    const cleanOrg = (updates.organizationName ?? existing.organizationName ?? '').trim().slice(0, 150);
+    const cleanNotes = (updates.notes ?? existing.notes ?? '').trim().slice(0, 300);
+
+    if (!cleanName) {
+      return { ok: false, error: 'Nama petugas/penerima wajib diisi.' };
+    }
+    if (!isValidWhatsAppNumber(cleanPhone)) {
+      return {
+        ok: false,
+        error: 'Nomor WhatsApp penerima tidak valid (minimal 8 digit, contoh: 081234567890).',
+      };
+    }
+
+    const nextCategory = updates.category ?? existing.category;
+    const normalizedUpdatedPhone = normalizeWhatsAppNumber(cleanPhone);
+    const duplicate = directWhatsAppContacts.find(
+      c =>
+        c.id !== id &&
+        c.category === nextCategory &&
+        normalizeWhatsAppNumber(c.phone) === normalizedUpdatedPhone
+    );
+    if (duplicate) {
+      return {
+        ok: false,
+        error: `Nomor tersebut sudah digunakan oleh "${duplicate.name}" pada kategori ${DIRECT_WHATSAPP_CATEGORY_LABEL[nextCategory]}.`,
+      };
+    }
+
+    const updatedContact: DirectWhatsAppContact = {
+      ...existing,
+      category: updates.category ?? existing.category,
+      name: cleanName,
+      phone: cleanPhone,
+      roleOrUnit: cleanRoleOrUnit,
+      organizationName: cleanOrg,
+      notes: cleanNotes,
+      isActive: updates.isActive !== undefined ? updates.isActive : existing.isActive,
+      sourceType: updates.sourceType ?? existing.sourceType ?? 'manual',
+      updatedAt: new Date().toISOString().replace('T', ' ').slice(0, 19),
+      updatedBy: currentUser.name,
+    };
+
+    setDirectWhatsAppContacts(prev => prev.map(c => (c.id === id ? updatedContact : c)));
+
+    if (auth.currentUser) {
+      try {
+        await setDoc(
+          doc(db, 'whatsapp_contacts', id),
+          sanitizeFirestoreData({ ...updatedContact, sppgId: 'GFBQSYXD' })
+        );
+      } catch (err) {
+        console.warn('Firestore update fallback for whatsapp_contacts:', err);
+      }
+    }
+
+    await logAudit(
+      'UPDATE',
+      'direct_whatsapp',
+      `Memperbarui kontak Direct WhatsApp: ${updatedContact.name} (${updatedContact.phone})`
+    );
+    addToast(
+      'success',
+      'Kontak Penerima Diperbarui',
+      `Data ${updatedContact.name} berhasil diperbarui.`
+    );
+    return { ok: true, contact: updatedContact };
+  };
+
+  const deleteDirectWhatsAppContact = async (id: string) => {
+    const target = directWhatsAppContacts.find(c => c.id === id);
+    setDirectWhatsAppContacts(prev => prev.filter(c => c.id !== id));
+
+    if (auth.currentUser) {
+      try {
+        await deleteDoc(doc(db, 'whatsapp_contacts', id));
+      } catch (err) {
+        console.warn('Firestore delete fallback for whatsapp_contacts:', err);
+      }
+    }
+
+    await logAudit(
+      'DELETE',
+      'direct_whatsapp',
+      `Menghapus kontak Direct WhatsApp: ${target?.name || id} (${target?.phone || '-'})`
+    );
+    addToast(
+      'warning',
+      'Kontak Penerima Dihapus',
+      `${target?.name || 'Kontak'} telah dihapus dari daftar Direct WhatsApp.`
+    );
+  };
+
+  const syncDirectWhatsAppFromMaster = async (): Promise<number> => {
+    const masterCandidates = buildInitialDirectWhatsAppContacts({
+      sppgConfig,
+      volunteers: masterVolunteers,
+      institutions: institutionsRef.current,
+      suppliers: masterSuppliers,
+    });
+
+    const existingKeys = new Set(
+      directWhatsAppContacts.map(
+        c => `${c.category}:${normalizeWhatsAppNumber(c.phone)}`
+      )
+    );
+    const additions = masterCandidates.filter(candidate => {
+      const key = `${candidate.category}:${normalizeWhatsAppNumber(candidate.phone)}`;
+      return !existingKeys.has(key);
+    });
+
+    if (additions.length === 0) {
+      addToast(
+        'info',
+        'Sudah Sinkron',
+        'Semua nomor aktif dari Master Relawan, PIC Lembaga, Yayasan, dan Mitra Suplier sudah terdaftar.'
+      );
+      return 0;
+    }
+
+    setDirectWhatsAppContacts(prev => [...additions, ...prev]);
+
+    if (auth.currentUser) {
+      for (const item of additions) {
+        try {
+          await setDoc(
+            doc(db, 'whatsapp_contacts', item.id),
+            sanitizeFirestoreData({ ...item, sppgId: 'GFBQSYXD' })
+          );
+        } catch {
+          // Non-blocking fallback
+        }
+      }
+    }
+
+    await logAudit(
+      'CREATE',
+      'direct_whatsapp',
+      `Sinkronisasi ${additions.length} kontak Direct WhatsApp baru dari Master Data`
+    );
+    addToast(
+      'success',
+      'Sinkronisasi Berhasil',
+      `${additions.length} kontak baru dari Master Data berhasil ditambahkan tanpa menimpa editan manual.`
+    );
+    return additions.length;
   };
 
   const addStockMutation = async (
@@ -10365,6 +11219,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         updateInventoryItem,
         deleteInventoryItem,
         adjustStock,
+        facilityInventoryItems,
+        addFacilityInventoryItem,
+        updateFacilityInventoryItem,
+        deleteFacilityInventoryItem,
+        directWhatsAppSender,
+        updateDirectWhatsAppSender,
+        directWhatsAppContacts,
+        addDirectWhatsAppContact,
+        updateDirectWhatsAppContact,
+        deleteDirectWhatsAppContact,
+        syncDirectWhatsAppFromMaster,
         stockMutations,
         addStockMutation,
         updateStockMutation,
