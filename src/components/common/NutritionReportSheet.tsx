@@ -3,6 +3,7 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { Plus, RotateCcw, Split, Trash2 } from 'lucide-react';
 import { BGNLogo } from './OfficialLogos';
+import { SuratTugasKopHeader, drawSuratTugasKopPdf } from './SuratTugasKopHeader';
 import { OfficialSignatureGrid } from './OfficialSignatureGrid';
 import {
   dispatchPrintToast,
@@ -520,6 +521,7 @@ interface NutritionReportSheetProps {
   signatures?: ReportSignatureEntry[];
   defaultCity?: string;
   fallbackSppgId?: string;
+  kopStyle?: 'default' | 'bgn_surat_tugas';
 }
 
 export const NutritionReportSheet: React.FC<NutritionReportSheetProps> = ({
@@ -538,6 +540,7 @@ export const NutritionReportSheet: React.FC<NutritionReportSheetProps> = ({
   signatures,
   defaultCity,
   fallbackSppgId,
+  kopStyle = 'default',
 }) => {
   const showSmall = data.portionFilter !== 'besar';
   const showLarge = data.portionFilter !== 'kecil';
@@ -571,27 +574,34 @@ export const NutritionReportSheet: React.FC<NutritionReportSheetProps> = ({
       )}
 
       {/* KOP SURAT BGN + IDENTITAS SPPG */}
-      {showLetterhead && (
-        <div className="flex items-start gap-4 pb-4">
-          <div className="shrink-0">
-            <BGNLogo size="lg" />
+      {showLetterhead &&
+        (kopStyle === 'bgn_surat_tugas' ? (
+          <SuratTugasKopHeader
+            sppgUnitUpper={data.sppgTitleLine}
+            addressLine={data.addressLine}
+            className="pb-4"
+          />
+        ) : (
+          <div className="flex items-start gap-4 pb-4">
+            <div className="shrink-0">
+              <BGNLogo size="lg" />
+            </div>
+            <div className="flex-1 text-left">
+              <h3 className="text-[12px] sm:text-[13.5px] font-bold italic uppercase tracking-wide text-[#1d4ed8]">
+                BADAN GIZI NASIONAL (NATIONAL NUTRITION AGENCY)
+              </h3>
+              <h2 className="text-[11.5px] sm:text-[13px] font-bold uppercase tracking-wide text-black leading-snug mt-0.5">
+                SATUAN PELAYANAN PEMENUHAN GIZI (SPPG)
+              </h2>
+              <h2 className="text-[11.5px] sm:text-[13px] font-bold uppercase tracking-wide text-black leading-snug">
+                {data.sppgTitleLine}
+              </h2>
+              <p className="text-[9.5px] sm:text-[10.5px] italic text-black mt-0.5">
+                {data.addressLine}
+              </p>
+            </div>
           </div>
-          <div className="flex-1 text-left">
-            <h3 className="text-[12px] sm:text-[13.5px] font-bold italic uppercase tracking-wide text-[#1d4ed8]">
-              BADAN GIZI NASIONAL (NATIONAL NUTRITION AGENCY)
-            </h3>
-            <h2 className="text-[11.5px] sm:text-[13px] font-bold uppercase tracking-wide text-black leading-snug mt-0.5">
-              SATUAN PELAYANAN PEMENUHAN GIZI (SPPG)
-            </h2>
-            <h2 className="text-[11.5px] sm:text-[13px] font-bold uppercase tracking-wide text-black leading-snug">
-              {data.sppgTitleLine}
-            </h2>
-            <p className="text-[9.5px] sm:text-[10.5px] italic text-black mt-0.5">
-              {data.addressLine}
-            </p>
-          </div>
-        </div>
-      )}
+        ))}
 
       {/* TABEL PERHITUNGAN NILAI GIZI (FORMAT BGN) */}
       <div className="overflow-x-auto">
@@ -1144,6 +1154,7 @@ export async function exportNutritionReportPDF(
     signatures?: ReportSignatureEntry[];
     sppgId?: string;
     defaultCity?: string;
+    kopStyle?: 'default' | 'bgn_surat_tugas';
   }
 ): Promise<void> {
   const orientation = options?.orientation || 'landscape';
@@ -1160,25 +1171,37 @@ export async function exportNutritionReportPDF(
   );
 
   // KOP SURAT BGN
-  if (logoDataUrl) {
-    doc.addImage(logoDataUrl, 'PNG', left + 6, 8, 17, 17);
+  let tableStartY = 32;
+  if (options?.kopStyle === 'bgn_surat_tugas') {
+    const kopBottomY = drawSuratTugasKopPdf(doc, {
+      logoDataUrl,
+      sppgUnitUpper: data.sppgTitleLine,
+      addressLine: data.addressLine,
+      left,
+      right,
+    });
+    tableStartY = Math.max(36, kopBottomY + 1);
+  } else {
+    if (logoDataUrl) {
+      doc.addImage(logoDataUrl, 'PNG', left + 6, 8, 17, 17);
+    }
+    const textStartX = left + 28;
+    doc.setFont('helvetica', 'bolditalic');
+    doc.setFontSize(9.5);
+    doc.setTextColor(29, 78, 216);
+    doc.text('BADAN GIZI NASIONAL (NATIONAL NUTRITION AGENCY)', textStartX, 11.5);
+
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(0, 0, 0);
+    doc.setFontSize(9);
+    doc.text('SATUAN PELAYANAN PEMENUHAN GIZI (SPPG)', textStartX, 16);
+    doc.text(data.sppgTitleLine, textStartX, 20.3);
+
+    doc.setFont('helvetica', 'italic');
+    doc.setFontSize(7.5);
+    const addrLines = doc.splitTextToSize(data.addressLine, right - textStartX);
+    doc.text(addrLines, textStartX, 24.3);
   }
-  const textStartX = left + 28;
-  doc.setFont('helvetica', 'bolditalic');
-  doc.setFontSize(9.5);
-  doc.setTextColor(29, 78, 216);
-  doc.text('BADAN GIZI NASIONAL (NATIONAL NUTRITION AGENCY)', textStartX, 11.5);
-
-  doc.setFont('helvetica', 'bold');
-  doc.setTextColor(0, 0, 0);
-  doc.setFontSize(9);
-  doc.text('SATUAN PELAYANAN PEMENUHAN GIZI (SPPG)', textStartX, 16);
-  doc.text(data.sppgTitleLine, textStartX, 20.3);
-
-  doc.setFont('helvetica', 'italic');
-  doc.setFontSize(7.5);
-  const addrLines = doc.splitTextToSize(data.addressLine, right - textStartX);
-  doc.text(addrLines, textStartX, 24.3);
 
   const showSmall = data.portionFilter !== 'besar';
   const showLarge = data.portionFilter !== 'kecil';
@@ -1408,7 +1431,7 @@ export async function exportNutritionReportPDF(
   const bodyCellPadding = orientation === 'portrait' ? 0.65 : 1;
 
   autoTable(doc, {
-    startY: 32,
+    startY: tableStartY,
     margin: { left, right: 10 },
     theme: 'grid',
     head: [headRow1, headRow2],

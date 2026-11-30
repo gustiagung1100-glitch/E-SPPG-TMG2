@@ -292,6 +292,8 @@ interface AppContextType {
   beneficiaryAttendance: BeneficiaryAttendanceLog[];
   recordBeneficiaryAttendance: (log: Omit<BeneficiaryAttendanceLog, 'id' | 'presentSmall' | 'presentLarge' | 'actualPortions' | 'totalRegistered' | 'totalAbsent'>) => { success: boolean; error?: string };
   updateBeneficiaryAttendance: (id: string, log: Partial<BeneficiaryAttendanceLog>) => Promise<void>;
+  deleteBeneficiaryAttendance: (id: string) => Promise<void>;
+  deleteBeneficiaryAttendanceByInstitution: (institutionId: string) => Promise<void>;
   beneficiaryQuotaHistory: BeneficiaryQuotaHistory[];
 
   // 7b. Data Anak, Antropometri & Status Gizi WHO/Kemenkes (Anti-Duplikasi NIK)
@@ -4330,9 +4332,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       snapshot => {
         if (snapshot.empty) return;
         const cloudLogs: BeneficiaryAttendanceLog[] = [];
+        const deletedIds = new Set<string>();
+        const deletedKeys = new Set<string>();
         snapshot.forEach(docSnap => {
           const data = docSnap.data() as BeneficiaryAttendanceLog & { isDeleted?: boolean };
-          if (!data || data.isDeleted) return;
+          if (!data) return;
+          if (data.isDeleted) {
+            if (data.id) deletedIds.add(data.id);
+            deletedIds.add(docSnap.id);
+            if (data.date && data.institutionId) {
+              deletedKeys.add(`${data.date}::${data.institutionId}`);
+            }
+            return;
+          }
           if (data.date && data.institutionId) {
             cloudLogs.push({
               ...data,
@@ -4340,9 +4352,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             });
           }
         });
-        if (cloudLogs.length === 0) return;
+        if (cloudLogs.length === 0 && deletedIds.size === 0 && deletedKeys.size === 0) return;
         setBeneficiaryAttendance(prev => {
-          const merged = [...prev];
+          const merged = prev.filter(
+            item =>
+              !deletedIds.has(item.id) &&
+              !deletedKeys.has(`${item.date}::${item.institutionId}`)
+          );
           for (const cloud of cloudLogs) {
             const idx = merged.findIndex(
               item =>
@@ -6455,6 +6471,141 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     await logAudit('UPDATE', 'institutions', `Memperbarui log presensi penerima manfaat ID: ${id}`);
     addToast('success', 'Presensi Dimutakhirkan', 'Data kehadiran dan porsi pengiriman aktual diperbarui.');
+  };
+
+  const softDeleteAttendanceRecordInFirestore = async (target: BeneficiaryAttendanceLog) => {
+    if (!auth.currentUser) return;
+    const cloudDocId = `att-${target.date}-${target.institutionId}`.replace(/[^a-zA-Z0-9_-]/g, '_');
+    const nowIso = new Date().toISOString();
+    try {
+      await setDoc(
+        doc(db, 'beneficiary_daily_records', cloudDocId),
+        sanitizeFirestoreData({
+          ...target,
+          sppgId: 'GFBQSYXD',
+          isDeleted: true,
+          updatedAt: nowIso,
+        }),
+        { merge: true }
+      );
+      if (target.id && target.id !== cloudDocId && /^[a-zA-Z0-9_-]+$/.test(target.id)) {
+        const legacyRef = doc(db, 'beneficiary_daily_records', target.id);
+        const legacySnap = await getDoc(legacyRef);
+        if (legacySnap.exists()) {
+          await setDoc(
+            legacyRef,
+            sanitizeFirestoreData({
+              ...target,
+              sppgId: 'GFBQSYXD',
+              isDeleted: true,
+              updatedAt: nowIso,
+            }),
+            { merge: true }
+          );
+        }
+      }
+    } catch {
+      // Non-blocking fallback to LocalStorage
+    }
+  };
+
+  const deleteBeneficiaryAttendance = async (id: string) => {
+    const target = beneficiaryAttendance.find(item => item.id === id);
+    if (!target) return;
+
+    setBeneficiaryAttendance(prev => prev.filter(item => item.id !== id));
+
+    setDistributionDeliveries(prev =>
+      prev.map(d =>
+        d.attendanceLogId === target.id ||
+        (d.date === target.date && d.institutionId === target.institutionId && d.portionSource === 'presensi_realtime')
+          ? {
+              ...d,
+              attendanceLogId: undefined,
+              portionSource: 'kuota_terdaftar',
+            }
+          : d
+      )
+    );
+
+    setDistributionLogs(prev =>
+      prev.map(d =>
+        d.attendanceLogId === target.id ||
+        (d.date === target.date && d.institutionId === target.institutionId && d.portionSource === 'presensi_realtime')
+          ? {
+              ...d,
+              attendanceLogId: undefined,
+              portionSource: 'kuota_terdaftar',
+            }
+          : d
+      )
+    );
+
+    await softDeleteAttendanceRecordInFirestore(target);
+    await logAudit(
+      'DELETE',
+      'institutions',
+      `Menghapus manual log presensi kehadiran siswa ${target.institutionName} tanggal ${target.date} (ID: ${id}).`
+    );
+    addToast(
+      'warning',
+      'Log Presensi Dihapus',
+      `Log presensi ${target.institutionName} (${target.date}) telah dihapus.`
+    );
+  };
+
+  const deleteBeneficiaryAttendanceByInstitution = async (institutionId: string) => {
+    const targets = beneficiaryAttendance.filter(item => item.institutionId === institutionId);
+    if (targets.length === 0) {
+      addToast('info', 'Tidak Ada Log', 'Belum ada log presensi untuk lembaga ini.');
+      return;
+    }
+
+    const targetIds = new Set(targets.map(t => t.id));
+    const instName =
+      targets[0]?.institutionName ||
+      institutions.find(i => i.id === institutionId)?.name ||
+      institutionId;
+
+    setBeneficiaryAttendance(prev => prev.filter(item => item.institutionId !== institutionId));
+
+    setDistributionDeliveries(prev =>
+      prev.map(d =>
+        (d.attendanceLogId && targetIds.has(d.attendanceLogId)) ||
+        (d.institutionId === institutionId && d.portionSource === 'presensi_realtime')
+          ? {
+              ...d,
+              attendanceLogId: undefined,
+              portionSource: 'kuota_terdaftar',
+            }
+          : d
+      )
+    );
+
+    setDistributionLogs(prev =>
+      prev.map(d =>
+        (d.attendanceLogId && targetIds.has(d.attendanceLogId)) ||
+        (d.institutionId === institutionId && d.portionSource === 'presensi_realtime')
+          ? {
+              ...d,
+              attendanceLogId: undefined,
+              portionSource: 'kuota_terdaftar',
+            }
+          : d
+      )
+    );
+
+    await Promise.all(targets.map(t => softDeleteAttendanceRecordInFirestore(t)));
+    await logAudit(
+      'DELETE',
+      'institutions',
+      `Menghapus ${targets.length} log presensi kehadiran siswa untuk lembaga ${instName}.`
+    );
+    addToast(
+      'warning',
+      'Log Presensi Lembaga Dihapus',
+      `${targets.length} log presensi untuk ${instName} berhasil dihapus.`
+    );
   };
 
   // 7b. Beneficiary Nutrition & WHO Z-Score Records (Strict NIK Anti-Duplicate)
@@ -11184,6 +11335,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         beneficiaryAttendance,
         recordBeneficiaryAttendance,
         updateBeneficiaryAttendance,
+        deleteBeneficiaryAttendance,
+        deleteBeneficiaryAttendanceByInstitution,
         beneficiaryQuotaHistory,
         beneficiaryRecords,
         isDataHydrating,

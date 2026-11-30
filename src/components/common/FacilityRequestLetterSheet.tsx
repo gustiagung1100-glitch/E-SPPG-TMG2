@@ -1,7 +1,11 @@
 import React from 'react';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { BGNLogo } from './OfficialLogos';
+import {
+  SuratTugasKopHeader,
+  drawSuratTugasKopPdf,
+  formatSuratTugasKopData,
+} from './SuratTugasKopHeader';
 import { OfficialSignatureGrid } from './OfficialSignatureGrid';
 import {
   drawPdfSignaturesSection,
@@ -505,11 +509,7 @@ export function resolveFacilityRequestAutoFields(
   const strippedUnit =
     rawSppgName.replace(/^SPPG\s+/i, '').trim() || 'Probolinggo Krejengan Temenggungan 2';
 
-  const fullAddress = `${
-    sppgConfig.address || 'Dusun Krajan RT/RW 003/004 Desa Temenggungan'
-  }, Kecamatan ${sppgConfig.district || 'Krejengan'}, ${
-    sppgConfig.regency || 'Kabupaten Probolinggo'
-  }, ${sppgConfig.province || 'Jawa Timur'}`;
+  const { addressLine: fullAddress } = formatSuratTugasKopData(sppgConfig);
 
   const contactParts = [
     sppgConfig.email ? `Email: ${sppgConfig.email}` : '',
@@ -611,25 +611,10 @@ export const FacilityRequestLetterSheet: React.FC<{
       className={`bg-white text-black px-8 sm:px-14 py-8 sm:py-10 rounded-xl border border-slate-200 shadow-sm print:shadow-none print:border-none print:px-10 print:py-6 print:rounded-none font-serif leading-relaxed ${className}`}
     >
       {/* KOP SURAT SPPG */}
-      <div className="flex items-start gap-4 pb-3 border-b-2 border-black">
-        <div className="shrink-0 pt-0.5">
-          <BGNLogo size="lg" />
-        </div>
-        <div className="flex-1 text-left">
-          <h3 className="text-[11.5px] sm:text-[13px] font-bold uppercase tracking-wide text-[#1e3a8a] font-sans">
-            BADAN GIZI NASIONAL (NATIONAL NUTRITION AGENCY)
-          </h3>
-          <h2 className="text-[12px] sm:text-[13.5px] font-bold uppercase tracking-wide text-black leading-tight font-sans">
-            SATUAN PELAYANAN PEMENUHAN GIZI (SPPG) {data.sppgUnitUpper}
-          </h2>
-          <p className="text-[10.5px] sm:text-[11px] text-black mt-0.5 leading-snug font-sans">
-            Alamat: {data.addressLine}
-          </p>
-          <p className="text-[10.5px] sm:text-[11px] text-black leading-snug font-sans">
-            {data.contactLine}
-          </p>
-        </div>
-      </div>
+      <SuratTugasKopHeader
+        sppgUnitUpper={data.sppgUnitUpper}
+        addressLine={data.addressLine}
+      />
 
       {/* NOMOR, LAMPIRAN, PERIHAL */}
       <div className="mt-5 text-[12px] sm:text-[13px] space-y-0.5">
@@ -981,59 +966,25 @@ export async function exportFacilityRequestPDF(
     )
   );
   const photoMap = new Map<string, string | null>();
-  await Promise.all([
+  const [logoDataUrl] = await Promise.all([
     loadImageAsDataUrl(
       '/assets/aistudio/Badan_Gizi_Nasional__BGN__Logo_-_Colored_-_zonalogo.com_5e10d066.png'
     ),
     ...uniquePhotoUrls.map(async u => {
       photoMap.set(u, await loadImageAsJpegDataUrl(u));
     }),
-  ]).then(([logoDataUrl]) => {
-    // KOP SURAT SPPG
-    if (logoDataUrl) {
-      doc.addImage(logoDataUrl, 'PNG', left, 12, 17, 17);
-    } else {
-      doc.setFillColor(30, 58, 138);
-      doc.circle(left + 8.5, 20.5, 8, 'F');
-      doc.setTextColor(255, 255, 255);
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(7);
-      doc.text('BGN', left + 8.5, 21.5, { align: 'center' });
-    }
+  ]);
+
+  const kopBottomY = drawSuratTugasKopPdf(doc, {
+    logoDataUrl,
+    sppgUnitUpper: data.sppgUnitUpper,
+    addressLine: data.addressLine,
+    left,
+    right,
   });
 
-  const kopTextX = left + 21;
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(10);
-  doc.setTextColor(30, 58, 138);
-  doc.text('BADAN GIZI NASIONAL (NATIONAL NUTRITION AGENCY)', kopTextX, 15.5);
-
-  doc.setTextColor(0, 0, 0);
-  doc.setFontSize(9.5);
-  const sppgTitleLines = doc.splitTextToSize(
-    `SATUAN PELAYANAN PEMENUHAN GIZI (SPPG) ${data.sppgUnitUpper}`,
-    right - kopTextX
-  );
-  doc.text(sppgTitleLines, kopTextX, 20);
-
-  let kopY = 20 + sppgTitleLines.length * 4.2;
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8);
-  const addrLines = doc.splitTextToSize(`Alamat: ${data.addressLine}`, right - kopTextX);
-  doc.text(addrLines, kopTextX, kopY);
-  kopY += addrLines.length * 3.5;
-
-  const contactLines = doc.splitTextToSize(data.contactLine, right - kopTextX);
-  doc.text(contactLines, kopTextX, kopY);
-  kopY += contactLines.length * 3.5;
-
-  const dividerY = Math.max(33, kopY + 2);
-  doc.setDrawColor(0, 0, 0);
-  doc.setLineWidth(0.6);
-  doc.line(left, dividerY, right, dividerY);
-
   // NOMOR, LAMPIRAN, PERIHAL
-  let y = dividerY + 7;
+  let y = Math.max(43, kopBottomY + 4);
   doc.setFont('times', 'normal');
   doc.setFontSize(10.5);
   doc.setTextColor(0, 0, 0);

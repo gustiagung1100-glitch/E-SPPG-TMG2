@@ -94,6 +94,8 @@ export const InstitutionsModule: React.FC = () => {
     deleteInstitution,
     beneficiaryAttendance,
     recordBeneficiaryAttendance,
+    deleteBeneficiaryAttendance,
+    deleteBeneficiaryAttendanceByInstitution,
     beneficiaryQuotaHistory,
     beneficiaryRecords,
     maternalHealthRecords,
@@ -216,6 +218,40 @@ export const InstitutionsModule: React.FC = () => {
   const [bastPrintReceiveTime, setBastPrintReceiveTime] = useState('07:00');
   const [bastPrintReturnTime, setBastPrintReturnTime] = useState('');
   const [bastPrintNumberOverride, setBastPrintNumberOverride] = useState('');
+
+  // Filter & Manual Delete State for Student Attendance Logs per Institution
+  const [attendanceInstitutionFilter, setAttendanceInstitutionFilter] = useState<string>('ALL');
+  const [deleteAttendanceTarget, setDeleteAttendanceTarget] = useState<BeneficiaryAttendanceLog | null>(null);
+  const [deleteInstitutionLogsTarget, setDeleteInstitutionLogsTarget] = useState<{
+    institutionId: string;
+    institutionName: string;
+    count: number;
+  } | null>(null);
+
+  const attendancePerInstitutionSummary = useMemo(() => {
+    const map = new Map<string, { institutionId: string; institutionName: string; count: number }>();
+    institutions.forEach(inst => {
+      map.set(inst.id, { institutionId: inst.id, institutionName: inst.name, count: 0 });
+    });
+    beneficiaryAttendance.forEach(log => {
+      const existing = map.get(log.institutionId);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        map.set(log.institutionId, {
+          institutionId: log.institutionId,
+          institutionName: log.institutionName,
+          count: 1,
+        });
+      }
+    });
+    return Array.from(map.values());
+  }, [institutions, beneficiaryAttendance]);
+
+  const filteredAttendanceLogs = useMemo(() => {
+    if (attendanceInstitutionFilter === 'ALL') return beneficiaryAttendance;
+    return beneficiaryAttendance.filter(log => log.institutionId === attendanceInstitutionFilter);
+  }, [beneficiaryAttendance, attendanceInstitutionFilter]);
 
   // Filtered institutions
   const filteredInstitutions = useMemo(() => {
@@ -482,7 +518,7 @@ export const InstitutionsModule: React.FC = () => {
 
   // Export Daily Attendance Log to Excel & PDF (Auto-synced with Dynamic Form custom fields)
   const handleExportAttendanceExcel = () => {
-    const dataToExport = beneficiaryAttendance.map(log =>
+    const dataToExport = filteredAttendanceLogs.map(log =>
       appendDynamicExcelFields(
         dynamicFormSchemas.beneficiary_attendance_form,
         {
@@ -511,7 +547,7 @@ export const InstitutionsModule: React.FC = () => {
 
   const handleExportAttendancePDF = () => {
     const baseHeaders = ['Tanggal', 'Lembaga', 'Terdaftar', 'Tidak Hadir', 'Porsi Aktual', 'Kehadiran %', 'BAST', 'Pencatat'];
-    const baseRows = beneficiaryAttendance.map(log => [
+    const baseRows = filteredAttendanceLogs.map(log => [
       formatIndonesianDate(log.date),
       log.institutionName,
       formatNumber(log.totalRegistered),
@@ -525,7 +561,7 @@ export const InstitutionsModule: React.FC = () => {
       dynamicFormSchemas.beneficiary_attendance_form,
       baseHeaders,
       baseRows,
-      beneficiaryAttendance
+      filteredAttendanceLogs
     );
     exportTableToPDF({
       title: 'Rekapitulasi Log Presensi & Kehadiran Penerima Manfaat MBG',
@@ -1188,15 +1224,144 @@ export const InstitutionsModule: React.FC = () => {
             </form>
           </div>
 
+          {/* Per-Institution Attendance Log Filter & Manual Delete Strip */}
+          {attendancePerInstitutionSummary.some(s => s.count > 0) && (
+            <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs space-y-2.5 print:hidden">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                  <School className="w-4 h-4 text-[#1E3A8A] dark:text-sky-400" />
+                  <span>Filter &amp; Hapus Log Presensi per Lembaga</span>
+                </div>
+                <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Klik nama lembaga untuk memfilter log, atau klik ikon hapus untuk menghapus semua log presensi lembaga tersebut.
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setAttendanceInstitutionFilter('ALL')}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer ${
+                    attendanceInstitutionFilter === 'ALL'
+                      ? 'bg-[#1E3A8A] text-white border-[#1E3A8A] dark:bg-sky-600 dark:border-sky-600'
+                      : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700'
+                  }`}
+                >
+                  <span>Semua Lembaga</span>
+                  <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-white/20 dark:bg-black/20 font-mono">
+                    {beneficiaryAttendance.length}
+                  </span>
+                </button>
+                {attendancePerInstitutionSummary
+                  .filter(item => item.count > 0)
+                  .map(item => {
+                    const isSelected = attendanceInstitutionFilter === item.institutionId;
+                    return (
+                      <div
+                        key={item.institutionId}
+                        className={`inline-flex items-center rounded-lg border text-xs transition overflow-hidden ${
+                          isSelected
+                            ? 'bg-[#1E3A8A] text-white border-[#1E3A8A] dark:bg-sky-600 dark:border-sky-600'
+                            : 'bg-slate-50 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setAttendanceInstitutionFilter(
+                              isSelected ? 'ALL' : item.institutionId
+                            )
+                          }
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 font-semibold cursor-pointer ${
+                            isSelected ? 'hover:bg-white/10' : 'hover:bg-slate-100 dark:hover:bg-slate-700'
+                          }`}
+                        >
+                          <span className="truncate max-w-[180px]">{item.institutionName}</span>
+                          <span
+                            className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold ${
+                              isSelected
+                                ? 'bg-white/20 text-white'
+                                : 'bg-blue-100 text-blue-900 dark:bg-blue-950 dark:text-sky-300'
+                            }`}
+                          >
+                            {item.count}
+                          </span>
+                        </button>
+                        {hasPermission('institutions', 'delete') && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDeleteInstitutionLogsTarget({
+                                institutionId: item.institutionId,
+                                institutionName: item.institutionName,
+                                count: item.count,
+                              })
+                            }
+                            title={`Hapus semua log presensi ${item.institutionName} (${item.count} log)`}
+                            className={`px-2 py-1.5 border-l transition cursor-pointer ${
+                              isSelected
+                                ? 'border-white/20 text-rose-200 hover:bg-rose-600 hover:text-white'
+                                : 'border-slate-200 dark:border-slate-700 text-rose-500 hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-950/60'
+                            }`}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+              </div>
+            </div>
+          )}
+
           {/* Table of Recorded Attendance Logs */}
           <DataTable
             title="Log Presensi Kehadiran Siswa Terkini"
             subtitle="Riwayat pencatatan kehadiran, porsi terdaftar vs aktual, dan status BAST harian"
-            data={beneficiaryAttendance}
+            data={filteredAttendanceLogs}
             keyExtractor={item => item.id}
             searchPlaceholder="Cari berdasarkan sekolah, tanggal, atau pencatat..."
             searchKeys={['institutionName', 'date', 'recordedBy', 'notes']}
             stickyFirstColumn
+            filters={
+              <select
+                value={attendanceInstitutionFilter}
+                onChange={e => setAttendanceInstitutionFilter(e.target.value)}
+                aria-label="Filter Log Presensi per Lembaga"
+                className="h-10 px-3 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-800/70 text-slate-800 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500/20"
+              >
+                <option value="ALL">Semua Lembaga ({beneficiaryAttendance.length} log)</option>
+                {attendancePerInstitutionSummary.map(item => (
+                  <option key={item.institutionId} value={item.institutionId}>
+                    {item.institutionName} ({item.count} log)
+                  </option>
+                ))}
+              </select>
+            }
+            actions={
+              hasPermission('institutions', 'delete') &&
+              attendanceInstitutionFilter !== 'ALL' &&
+              filteredAttendanceLogs.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const instInfo = attendancePerInstitutionSummary.find(
+                      s => s.institutionId === attendanceInstitutionFilter
+                    );
+                    setDeleteInstitutionLogsTarget({
+                      institutionId: attendanceInstitutionFilter,
+                      institutionName:
+                        instInfo?.institutionName || filteredAttendanceLogs[0].institutionName,
+                      count: filteredAttendanceLogs.length,
+                    });
+                  }}
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3.5 py-2 text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200/80 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800/70 dark:hover:bg-rose-900/60 rounded-lg transition-all duration-200 whitespace-nowrap shrink-0 cursor-pointer"
+                  title="Hapus semua log presensi untuk lembaga yang sedang dipilih"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Hapus Log Lembaga ({filteredAttendanceLogs.length})</span>
+                </button>
+              ) : undefined
+            }
             columns={[
               {
                 key: 'date',
@@ -1254,7 +1419,10 @@ export const InstitutionsModule: React.FC = () => {
                 key: 'rate',
                 header: 'Kehadiran (%)',
                 render: row => {
-                  const rate = ((row.actualPortions / row.totalRegistered) * 100).toFixed(1);
+                  const rate =
+                    row.totalRegistered > 0
+                      ? ((row.actualPortions / row.totalRegistered) * 100).toFixed(1)
+                      : '0.0';
                   return (
                     <div className="text-xs font-mono">
                       <span className="font-bold text-sky-700 dark:text-sky-400">{rate}%</span>
@@ -1289,17 +1457,31 @@ export const InstitutionsModule: React.FC = () => {
               ),
               {
                 key: 'actions',
-                header: 'Aksi BAST',
+                header: 'Aksi',
                 align: 'right',
                 render: row => (
-                  <button
-                    onClick={() => setSelectedAttendanceForBast(row)}
-                    className="px-2.5 py-1 bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 text-blue-900 dark:text-sky-300 border border-blue-200 dark:border-blue-800 rounded-lg text-[11px] font-bold transition flex items-center gap-1"
-                    title="Cetak Berita Acara Serah Terima (BAST)"
-                  >
-                    <Printer className="w-3 h-3" />
-                    <span>Cetak BAST</span>
-                  </button>
+                  <div className="flex items-center justify-end gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedAttendanceForBast(row)}
+                      className="px-2.5 py-1 bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 text-blue-900 dark:text-sky-300 border border-blue-200 dark:border-blue-800 rounded-lg text-[11px] font-bold transition flex items-center gap-1 cursor-pointer"
+                      title="Cetak Berita Acara Serah Terima (BAST)"
+                    >
+                      <Printer className="w-3 h-3" />
+                      <span>Cetak BAST</span>
+                    </button>
+                    {hasPermission('institutions', 'delete') && (
+                      <button
+                        type="button"
+                        onClick={() => setDeleteAttendanceTarget(row)}
+                        className="px-2 py-1 bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 text-rose-600 hover:text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 rounded-lg text-[11px] font-bold transition flex items-center gap-1 cursor-pointer"
+                        title={`Hapus log presensi ${row.institutionName} (${formatIndonesianDate(row.date)})`}
+                      >
+                        <Trash2 className="w-3 h-3" />
+                        <span>Hapus</span>
+                      </button>
+                    )}
+                  </div>
                 ),
               },
             ]}
@@ -2253,6 +2435,53 @@ export const InstitutionsModule: React.FC = () => {
         title="Hapus Lembaga Sasaran MBG?"
         message="Tindakan ini akan menghapus data lembaga dari daftar aktif SPPG. Pastikan tidak ada pengiriman atau transaksi berjalan yang terkait dengan lembaga ini."
         confirmLabel="Ya, Hapus Lembaga"
+        isDestructive
+      />
+
+      {/* Confirmation Dialog: Delete Single Student Attendance Log */}
+      <ConfirmDialog
+        isOpen={Boolean(deleteAttendanceTarget)}
+        onClose={() => setDeleteAttendanceTarget(null)}
+        onConfirm={async () => {
+          if (deleteAttendanceTarget) {
+            await deleteBeneficiaryAttendance(deleteAttendanceTarget.id);
+            setDeleteAttendanceTarget(null);
+          }
+        }}
+        title="Hapus Log Presensi Kehadiran Siswa?"
+        message={
+          deleteAttendanceTarget
+            ? `Anda akan menghapus log presensi ${deleteAttendanceTarget.institutionName} tanggal ${formatIndonesianDate(
+                deleteAttendanceTarget.date
+              )} (${formatNumber(deleteAttendanceTarget.actualPortions)} porsi aktual). Tindakan ini tidak dapat dibatalkan.`
+            : ''
+        }
+        confirmLabel="Ya, Hapus Log"
+        isDestructive
+      />
+
+      {/* Confirmation Dialog: Delete All Attendance Logs for Selected Institution */}
+      <ConfirmDialog
+        isOpen={Boolean(deleteInstitutionLogsTarget)}
+        onClose={() => setDeleteInstitutionLogsTarget(null)}
+        onConfirm={async () => {
+          if (deleteInstitutionLogsTarget) {
+            await deleteBeneficiaryAttendanceByInstitution(
+              deleteInstitutionLogsTarget.institutionId
+            );
+            if (attendanceInstitutionFilter === deleteInstitutionLogsTarget.institutionId) {
+              setAttendanceInstitutionFilter('ALL');
+            }
+            setDeleteInstitutionLogsTarget(null);
+          }
+        }}
+        title="Hapus Semua Log Presensi Lembaga?"
+        message={
+          deleteInstitutionLogsTarget
+            ? `Anda akan menghapus seluruh ${deleteInstitutionLogsTarget.count} log presensi kehadiran siswa milik ${deleteInstitutionLogsTarget.institutionName}. Data log yang dihapus tidak dapat dikembalikan.`
+            : ''
+        }
+        confirmLabel="Ya, Hapus Semua Log"
         isDestructive
       />
     </div>

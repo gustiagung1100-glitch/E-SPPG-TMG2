@@ -1,6 +1,7 @@
 import React from 'react';
 import { useApp } from '../../lib/store';
 import { SPPGLogo, BGNLogo } from './OfficialLogos';
+import { SuratTugasKopHeader, formatSuratTugasKopData } from './SuratTugasKopHeader';
 
 interface PrintHeaderProps {
   title: string;
@@ -8,11 +9,42 @@ interface PrintHeaderProps {
   docNumber?: string;
   documentNumber?: string;
   date?: string;
+  kopStyle?: 'default' | 'bgn_surat_tugas';
 }
 
-export const PrintHeader: React.FC<PrintHeaderProps> = ({ title, subtitle, docNumber, documentNumber, date }) => {
+export const PrintHeader: React.FC<PrintHeaderProps> = ({
+  title,
+  subtitle,
+  docNumber,
+  documentNumber,
+  kopStyle = 'default',
+}) => {
   const { sppgConfig } = useApp();
   const activeDocNumber = docNumber || documentNumber;
+
+  if (kopStyle === 'bgn_surat_tugas') {
+    const { sppgUnitUpper, addressLine } = formatSuratTugasKopData(sppgConfig);
+    return (
+      <div className="print-header mb-5">
+        <SuratTugasKopHeader
+          sppgUnitUpper={sppgUnitUpper}
+          addressLine={addressLine}
+          className="pb-3"
+        />
+        <div className="mt-1 pt-2 border-t border-slate-300 flex flex-col sm:flex-row sm:items-center justify-between text-xs">
+          <div>
+            <span className="font-bold uppercase text-slate-900">{title}</span>
+            {subtitle && <span className="text-slate-600 ml-2">({subtitle})</span>}
+          </div>
+          {activeDocNumber && (
+            <div className="text-slate-700 font-mono">
+              No: <span className="font-bold">{activeDocNumber}</span>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="print-header mb-6 pb-4 border-b-2 border-slate-900 dark:border-slate-100 print:border-black">

@@ -1,7 +1,7 @@
 import React from 'react';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { BGNLogo } from './OfficialLogos';
+import { SuratTugasKopHeader, drawSuratTugasKopPdf } from './SuratTugasKopHeader';
 import { OfficialSignatureGrid } from './OfficialSignatureGrid';
 import {
   FACILITY_TEMP_UNITS,
@@ -294,25 +294,11 @@ export const RoomTempChecklistSheet: React.FC<RoomTempChecklistSheetProps> = ({
       className={`bg-white text-black p-5 sm:p-7 rounded-xl border border-slate-200 shadow-sm print:shadow-none print:border-none print:p-2 print:rounded-none font-serif leading-tight ${className}`}
     >
       {/* KOP SURAT BGN + IDENTITAS SPPG */}
-      <div className="flex items-start gap-5 pb-3 pl-6 sm:pl-20">
-        <div className="shrink-0">
-          <BGNLogo size="lg" />
-        </div>
-        <div className="flex-1 text-left">
-          <h3 className="text-[12px] sm:text-[13px] font-bold uppercase tracking-wide text-[#1e3a8a]">
-            BADAN GIZI NASIONAL (NATIONAL NUTRITION AGENCY)
-          </h3>
-          <h2 className="text-[11.5px] sm:text-[12.5px] font-bold uppercase tracking-wide text-black leading-tight">
-            SATUAN PELAYANAN PEMENUHAN GIZI (SPPG)
-          </h2>
-          <h2 className="text-[11.5px] sm:text-[12.5px] font-bold uppercase tracking-wide text-black leading-tight">
-            {data.sppgTitleLine}
-          </h2>
-          <p className="text-[9.5px] sm:text-[10.5px] text-black mt-0.5 font-sans">
-            {data.addressLine}
-          </p>
-        </div>
-      </div>
+      <SuratTugasKopHeader
+        sppgUnitUpper={data.sppgTitleLine}
+        addressLine={data.addressLine}
+        className="pb-3"
+      />
 
       {/* JUDUL CHECK LIST */}
       <div className="text-center pb-2">
@@ -568,40 +554,30 @@ function renderRoomTempSheetToPdfDoc(
   const centerX = pageWidth / 2;
 
   // KOP SURAT BGN
-  const logoX = isPortrait ? left + 4 : left + 26;
-  if (logoDataUrl) {
-    doc.addImage(logoDataUrl, 'PNG', logoX, 10, 17, 17);
-  }
-  const textStartX = logoX + 23;
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(9.5);
-  doc.setTextColor(30, 58, 138);
-  doc.text('BADAN GIZI NASIONAL (NATIONAL NUTRITION AGENCY)', textStartX, 13.5);
-
-  doc.setTextColor(0, 0, 0);
-  doc.setFontSize(9);
-  doc.text('SATUAN PELAYANAN PEMENUHAN GIZI (SPPG)', textStartX, 18);
-  doc.text(data.sppgTitleLine, textStartX, 22.3);
-
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(7.5);
-  const addrLines = doc.splitTextToSize(data.addressLine, right - textStartX);
-  doc.text(addrLines, textStartX, 26.2);
+  const kopBottomY = drawSuratTugasKopPdf(doc, {
+    logoDataUrl,
+    sppgUnitUpper: data.sppgTitleLine,
+    addressLine: data.addressLine,
+    left,
+    right,
+  });
 
   // JUDUL
+  const titleY = Math.max(38, kopBottomY + 1);
   doc.setFont('times', 'bold');
   doc.setFontSize(10.5);
   doc.setTextColor(0, 0, 0);
   doc.text(
     `CHECK LIST PEMANTAUAN SUHU & KELEMBAPAN ${data.unitUpperTitle}`,
     centerX,
-    34.5,
+    titleY,
     { align: 'center' }
   );
 
   // PERIODE
   doc.setFontSize(8.5);
-  doc.text(`PERIODE : ${data.periodeLabel}`, left, 40.5);
+  doc.text(`PERIODE : ${data.periodeLabel}`, left, titleY + 5.5);
+  const tableStartY = titleY + 8;
 
   const cellPhotoUrlMap = new Map<string, string>();
   data.rows.forEach((row, rIdx) => {
@@ -639,7 +615,7 @@ function renderRoomTempSheetToPdfDoc(
   const cw = (val: number) => Number((val * scale).toFixed(2));
 
   autoTable(doc, {
-    startY: 42.5,
+    startY: tableStartY,
     margin: { left, right: left },
     theme: 'grid',
     head: [

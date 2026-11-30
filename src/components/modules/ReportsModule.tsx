@@ -4,6 +4,7 @@ import { useApp, isMatchingMaterialName } from '../../lib/store';
 import { PrintHeader } from '../common/PrintHeader';
 import { OfficialSignatureGrid } from '../common/OfficialSignatureGrid';
 import { BGNLogo, SPPGLogo } from '../common/OfficialLogos';
+import { SuratTugasKopHeader, formatSuratTugasKopData } from '../common/SuratTugasKopHeader';
 import { ClassicTimeInput } from '../common/ClassicTimeInput';
 import {
   exportTableToPDF,
@@ -769,6 +770,7 @@ export const ReportsModule: React.FC<ReportsModuleProps> = ({ onNavigate }) => {
   const activeOrientation: 'portrait' | 'landscape' = isOrientationAndParafEnabled
     ? orientationOverrides[activeReportKey] || currentConfig.defaultOrientation
     : currentConfig.defaultOrientation;
+  const suratTugasKopData = useMemo(() => formatSuratTugasKopData(sppgConfig), [sppgConfig]);
 
   // Current active menu (matches selectedDate, or weekday name, or first active menu)
   const todayMenu = useMemo(() => {
@@ -4412,7 +4414,10 @@ export const ReportsModule: React.FC<ReportsModuleProps> = ({ onNavigate }) => {
       return;
     }
     if (activeReportKey === 'informasi_gizi') {
-      await exportNutritionReportPDF(nutritionReportData, pdfCustomOptions);
+      await exportNutritionReportPDF(nutritionReportData, {
+        ...pdfCustomOptions,
+        kopStyle: 'bgn_surat_tugas',
+      });
       return;
     }
     if (activeReportKey === 'food_waste') {
@@ -4438,6 +4443,7 @@ export const ReportsModule: React.FC<ReportsModuleProps> = ({ onNavigate }) => {
       sppgConfig,
       notes: reportPayload.notes,
       orientation: reportPayload.orientation,
+      kopStyle: isOrientationAndParafEnabled ? 'bgn_surat_tugas' : 'default',
       metaFields:
         activeReportKey === 'purchase_order'
           ? [
@@ -4489,6 +4495,7 @@ export const ReportsModule: React.FC<ReportsModuleProps> = ({ onNavigate }) => {
             title={reportPayload.title}
             documentNumber={reportPayload.code}
             date={selectedDate}
+            kopStyle={isOrientationAndParafEnabled ? 'bgn_surat_tugas' : 'default'}
           />
           <div className="flex flex-wrap justify-between items-center gap-2 text-xs text-slate-500 mb-4 pb-2 border-b border-slate-200">
             <span>
@@ -7162,6 +7169,7 @@ export const ReportsModule: React.FC<ReportsModuleProps> = ({ onNavigate }) => {
                   signatures={activeSignatures}
                   defaultCity={sppgConfig.district || 'Krejengan'}
                   fallbackSppgId={sppgConfig.sppgId}
+                  kopStyle="bgn_surat_tugas"
                 />
               </div>
             </div>
@@ -7258,36 +7266,46 @@ export const ReportsModule: React.FC<ReportsModuleProps> = ({ onNavigate }) => {
                   : 'w-full'
               }`}
             >
-            <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-blue-900 via-amber-500 to-blue-900 rounded-t-xl" />
-            
-            {/* Kop Surat Header with Dual Logos */}
-            <div className="flex items-center justify-between gap-4 pb-4 border-b-2 border-slate-800">
-              {/* Left Logo: SPPG Hafshawaty */}
-              <div className="flex items-center gap-3">
-                <SPPGLogo size="md" />
-              </div>
+            {!isOrientationAndParafEnabled && (
+              <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-blue-900 via-amber-500 to-blue-900 rounded-t-xl" />
+            )}
 
-              {/* Center Text */}
-              <div className="text-center flex-1">
-                <h3 className="text-sm font-extrabold uppercase text-slate-900 tracking-wider">
-                  {sppgConfig.foundationName}
-                </h3>
-                <h2 className="text-base font-black uppercase text-blue-950 tracking-tight">
-                  {sppgConfig.sppgName}
-                </h2>
-                <p className="text-xs text-slate-600 mt-0.5 font-medium">
-                  ID SPPG: <span className="font-mono font-bold text-blue-900">{sppgConfig.sppgId}</span> | Wilayah: {sppgConfig.district}, {sppgConfig.regency}
-                </p>
-                <p className="text-[11px] text-slate-500">
-                  {sppgConfig.address} | Email: {sppgConfig.email} | Telp: {sppgConfig.phone}
-                </p>
-              </div>
+            {/* Kop Surat Header */}
+            {isOrientationAndParafEnabled ? (
+              <SuratTugasKopHeader
+                sppgUnitUpper={suratTugasKopData.sppgUnitUpper}
+                addressLine={suratTugasKopData.addressLine}
+                className="pb-3"
+              />
+            ) : (
+              <div className="flex items-center justify-between gap-4 pb-4 border-b-2 border-slate-800">
+                {/* Left Logo: SPPG Hafshawaty */}
+                <div className="flex items-center gap-3">
+                  <SPPGLogo size="md" />
+                </div>
 
-              {/* Right Logo: BGN Logo */}
-              <div className="flex items-center gap-3">
-                <BGNLogo size="md" />
+                {/* Center Text */}
+                <div className="text-center flex-1">
+                  <h3 className="text-sm font-extrabold uppercase text-slate-900 tracking-wider">
+                    {sppgConfig.foundationName}
+                  </h3>
+                  <h2 className="text-base font-black uppercase text-blue-950 tracking-tight">
+                    {sppgConfig.sppgName}
+                  </h2>
+                  <p className="text-xs text-slate-600 mt-0.5 font-medium">
+                    ID SPPG: <span className="font-mono font-bold text-blue-900">{sppgConfig.sppgId}</span> | Wilayah: {sppgConfig.district}, {sppgConfig.regency}
+                  </p>
+                  <p className="text-[11px] text-slate-500">
+                    {sppgConfig.address} | Email: {sppgConfig.email} | Telp: {sppgConfig.phone}
+                  </p>
+                </div>
+
+                {/* Right Logo: BGN Logo */}
+                <div className="flex items-center gap-3">
+                  <BGNLogo size="md" />
+                </div>
               </div>
-            </div>
+            )}
 
             {/* Document Title Header */}
             <div className="text-center pt-5 pb-4">
@@ -7713,6 +7731,7 @@ export const ReportsModule: React.FC<ReportsModuleProps> = ({ onNavigate }) => {
                   signatures={activeSignatures}
                   defaultCity={sppgConfig.district || 'Krejengan'}
                   fallbackSppgId={sppgConfig.sppgId}
+                  kopStyle="bgn_surat_tugas"
                   className={`${activeOrientation === 'portrait' ? 'max-w-4xl' : 'max-w-6xl'} w-full border-slate-300 shadow-md`}
                 />
               ) : activeReportKey === 'food_waste' ? (
@@ -7733,16 +7752,24 @@ export const ReportsModule: React.FC<ReportsModuleProps> = ({ onNavigate }) => {
                   }`}
                 >
                   {/* Kop Surat */}
-                  <div className="flex items-center justify-between pb-4 border-b-2 border-slate-900 mb-4">
-                    <SPPGLogo size="md" />
-                    <div className="text-center flex-1 px-4">
-                      <h3 className="font-extrabold text-sm uppercase text-slate-900">{sppgConfig.foundationName}</h3>
-                      <h2 className="font-black text-base uppercase text-blue-950">{sppgConfig.sppgName}</h2>
-                      <p className="text-[11px] text-slate-600">ID SPPG: {sppgConfig.sppgId} | Program MBG BGN RI</p>
-                      <p className="text-[10px] text-slate-500">{sppgConfig.address}</p>
+                  {isOrientationAndParafEnabled ? (
+                    <SuratTugasKopHeader
+                      sppgUnitUpper={suratTugasKopData.sppgUnitUpper}
+                      addressLine={suratTugasKopData.addressLine}
+                      className="pb-3"
+                    />
+                  ) : (
+                    <div className="flex items-center justify-between pb-4 border-b-2 border-slate-900 mb-4">
+                      <SPPGLogo size="md" />
+                      <div className="text-center flex-1 px-4">
+                        <h3 className="font-extrabold text-sm uppercase text-slate-900">{sppgConfig.foundationName}</h3>
+                        <h2 className="font-black text-base uppercase text-blue-950">{sppgConfig.sppgName}</h2>
+                        <p className="text-[11px] text-slate-600">ID SPPG: {sppgConfig.sppgId} | Program MBG BGN RI</p>
+                        <p className="text-[10px] text-slate-500">{sppgConfig.address}</p>
+                      </div>
+                      <BGNLogo size="md" />
                     </div>
-                    <BGNLogo size="md" />
-                  </div>
+                  )}
 
                   <div className="text-center my-4">
                     <h3 className="font-bold text-sm text-slate-900 uppercase">{reportPayload.title}</h3>

@@ -109,7 +109,8 @@ export function DataTable<T extends Record<string, any>>({
   // Pagination
   const totalItems = sortedData.length;
   const totalPages = Math.ceil(totalItems / itemsPerPage) || 1;
-  const startIndex = (currentPage - 1) * itemsPerPage;
+  const safeCurrentPage = Math.min(currentPage, totalPages);
+  const startIndex = (safeCurrentPage - 1) * itemsPerPage;
   const paginatedData = sortedData.slice(startIndex, startIndex + itemsPerPage);
 
   const handleSort = (key: string) => {
@@ -438,19 +439,19 @@ export function DataTable<T extends Record<string, any>>({
         <div className="flex items-center gap-1">
           <button
             type="button"
-            disabled={currentPage === 1}
-            onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+            disabled={safeCurrentPage <= 1}
+            onClick={() => setCurrentPage(Math.max(1, safeCurrentPage - 1))}
             className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed transition-all duration-200 active:scale-[0.98] cursor-pointer"
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
           <span className="px-3 py-1 font-semibold text-slate-800 dark:text-slate-200 tabular-nums">
-            Halaman {currentPage} dari {totalPages}
+            Halaman {safeCurrentPage} dari {totalPages}
           </span>
           <button
             type="button"
-            disabled={currentPage === totalPages}
-            onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+            disabled={safeCurrentPage >= totalPages}
+            onClick={() => setCurrentPage(Math.min(totalPages, safeCurrentPage + 1))}
             className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed transition-all duration-200 active:scale-[0.98] cursor-pointer"
           >
             <ChevronRight className="w-4 h-4" />

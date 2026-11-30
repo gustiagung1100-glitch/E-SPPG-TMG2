@@ -3,6 +3,11 @@ import autoTable from 'jspdf-autotable';
 import * as XLSX from 'xlsx';
 import { toPng } from 'html-to-image';
 import { SPPGConfig } from '../types';
+import {
+  drawSuratTugasKopPdf,
+  formatSuratTugasKopData,
+  loadSuratTugasBgnLogoDataUrl,
+} from '../components/common/SuratTugasKopHeader';
 
 export const formatRupiah = (val: number): string => {
   const safeVal = typeof val === 'number' && Number.isFinite(val) ? val : 0;
@@ -255,6 +260,7 @@ export async function exportTableToPDF(options: {
   metaFields?: Array<{ label: string; value: string }>;
   signatures?: ReportSignatureEntry[];
   imageCells?: TableImageCell[];
+  kopStyle?: 'default' | 'bgn_surat_tugas';
 }) {
   const {
     title,
@@ -270,6 +276,7 @@ export async function exportTableToPDF(options: {
     metaFields,
     signatures,
     imageCells = [],
+    kopStyle = 'default',
   } = options;
 
   // Preload cell images if provided
@@ -307,68 +314,81 @@ export async function exportTableToPDF(options: {
   const centerX = pageWidth / 2;
   const rightX = pageWidth - 14;
 
-  // Official Kop Surat Top Accent
-  doc.setFillColor(15, 23, 42);
-  doc.rect(14, 10, pageWidth - 28, 1.5, 'F');
+  let currentY = 52;
+  if (kopStyle === 'bgn_surat_tugas') {
+    const bgnLogoDataUrl = await loadSuratTugasBgnLogoDataUrl();
+    const { sppgUnitUpper, addressLine } = formatSuratTugasKopData(sppgConfig);
+    const kopBottomY = drawSuratTugasKopPdf(doc, {
+      logoDataUrl: bgnLogoDataUrl,
+      sppgUnitUpper,
+      addressLine,
+      left: 14,
+      right: rightX,
+    });
+    currentY = Math.max(40, kopBottomY + 4);
+  } else {
+    // Official Kop Surat Top Accent
+    doc.setFillColor(15, 23, 42);
+    doc.rect(14, 10, pageWidth - 28, 1.5, 'F');
 
-  // Left Emblem: SPPG Yayasan Hafshawaty Shield
-  doc.setFillColor(15, 43, 92);
-  doc.roundedRect(14, 15, 17, 22, 2.5, 2.5, 'F');
-  doc.setDrawColor(217, 119, 6);
-  doc.setLineWidth(0.6);
-  doc.roundedRect(15, 16, 15, 20, 2, 2, 'S');
-  doc.setFontSize(7);
-  doc.setFont('helvetica', 'bold');
-  doc.setTextColor(255, 255, 255);
-  doc.text('SPPG', 22.5, 24, { align: 'center' });
-  doc.setFontSize(6);
-  doc.text('TMG2', 22.5, 29, { align: 'center' });
-  doc.setFontSize(4.5);
-  doc.setTextColor(251, 191, 36);
-  doc.text('HAFSHAWATY', 22.5, 33, { align: 'center' });
+    // Left Emblem: SPPG Yayasan Hafshawaty Shield
+    doc.setFillColor(15, 43, 92);
+    doc.roundedRect(14, 15, 17, 22, 2.5, 2.5, 'F');
+    doc.setDrawColor(217, 119, 6);
+    doc.setLineWidth(0.6);
+    doc.roundedRect(15, 16, 15, 20, 2, 2, 'S');
+    doc.setFontSize(7);
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(255, 255, 255);
+    doc.text('SPPG', 22.5, 24, { align: 'center' });
+    doc.setFontSize(6);
+    doc.text('TMG2', 22.5, 29, { align: 'center' });
+    doc.setFontSize(4.5);
+    doc.setTextColor(251, 191, 36);
+    doc.text('HAFSHAWATY', 22.5, 33, { align: 'center' });
 
-  // Center Text Header
-  doc.setFontSize(13);
-  doc.setFont('helvetica', 'bold');
-  doc.setTextColor(15, 23, 42);
-  doc.text(sppgConfig.foundationName.toUpperCase(), centerX, 18, { align: 'center' });
+    // Center Text Header
+    doc.setFontSize(13);
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(15, 23, 42);
+    doc.text(sppgConfig.foundationName.toUpperCase(), centerX, 18, { align: 'center' });
 
-  doc.setFontSize(11);
-  doc.text(sppgConfig.sppgName.toUpperCase(), centerX, 24, { align: 'center' });
+    doc.setFontSize(11);
+    doc.text(sppgConfig.sppgName.toUpperCase(), centerX, 24, { align: 'center' });
 
-  doc.setFontSize(8.5);
-  doc.setFont('helvetica', 'normal');
-  doc.setTextColor(71, 85, 105);
-  doc.text(`ID SPPG: ${sppgConfig.sppgId} | Program: ${sppgConfig.programName}`, centerX, 29, { align: 'center' });
-  doc.text(sppgConfig.address, centerX, 34, { align: 'center' });
-  doc.text(`Telp: ${sppgConfig.phone} | Email: ${sppgConfig.email}`, centerX, 39, { align: 'center' });
+    doc.setFontSize(8.5);
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(71, 85, 105);
+    doc.text(`ID SPPG: ${sppgConfig.sppgId} | Program: ${sppgConfig.programName}`, centerX, 29, { align: 'center' });
+    doc.text(sppgConfig.address, centerX, 34, { align: 'center' });
+    doc.text(`Telp: ${sppgConfig.phone} | Email: ${sppgConfig.email}`, centerX, 39, { align: 'center' });
 
-  // Right Emblem: Official BGN Seal Badge
-  const bgnX = rightX - 17;
-  doc.setFillColor(180, 83, 9);
-  doc.roundedRect(bgnX, 15, 17, 22, 2.5, 2.5, 'F');
-  doc.setDrawColor(251, 191, 36);
-  doc.setLineWidth(0.6);
-  doc.roundedRect(bgnX + 1, 16, 15, 20, 2, 2, 'S');
-  doc.setFontSize(7.5);
-  doc.setFont('helvetica', 'bold');
-  doc.setTextColor(255, 255, 255);
-  doc.text('BGN', bgnX + 8.5, 24, { align: 'center' });
-  doc.setFontSize(6);
-  doc.text('RI', bgnX + 8.5, 29, { align: 'center' });
-  doc.setFontSize(4.5);
-  doc.setTextColor(251, 191, 36);
-  doc.text('VERIFIKASI', bgnX + 8.5, 33, { align: 'center' });
+    // Right Emblem: Official BGN Seal Badge
+    const bgnX = rightX - 17;
+    doc.setFillColor(180, 83, 9);
+    doc.roundedRect(bgnX, 15, 17, 22, 2.5, 2.5, 'F');
+    doc.setDrawColor(251, 191, 36);
+    doc.setLineWidth(0.6);
+    doc.roundedRect(bgnX + 1, 16, 15, 20, 2, 2, 'S');
+    doc.setFontSize(7.5);
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(255, 255, 255);
+    doc.text('BGN', bgnX + 8.5, 24, { align: 'center' });
+    doc.setFontSize(6);
+    doc.text('RI', bgnX + 8.5, 29, { align: 'center' });
+    doc.setFontSize(4.5);
+    doc.setTextColor(251, 191, 36);
+    doc.text('VERIFIKASI', bgnX + 8.5, 33, { align: 'center' });
 
-  // Double horizontal rule
-  doc.setDrawColor(30, 58, 138);
-  doc.setLineWidth(0.8);
-  doc.line(14, 43, rightX, 43);
-  doc.setLineWidth(0.3);
-  doc.line(14, 44.5, rightX, 44.5);
+    // Double horizontal rule
+    doc.setDrawColor(30, 58, 138);
+    doc.setLineWidth(0.8);
+    doc.line(14, 43, rightX, 43);
+    doc.setLineWidth(0.3);
+    doc.line(14, 44.5, rightX, 44.5);
+  }
 
   // Document Title
-  let currentY = 52;
   doc.setFontSize(12);
   doc.setFont('helvetica', 'bold');
   doc.setTextColor(15, 23, 42);
